@@ -52,4 +52,4 @@ Contributions, issues, and feature requests are welcome! Feel free to check the 
 
 ## 📄 License
 
-This project is licensed under the MIT License - see the LICENSE file for details (or add a license if you haven't yet!).
+This project is licensed under the **MIT Non-Commercial License** - see the [LICENSE](LICENSE) file for details. This means you are free to use, modify, and distribute the source code for personal or educational purposes, but **commercial use is strictly prohibited**.
