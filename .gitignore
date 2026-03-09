@@ -1,0 +1,15 @@
+# Xcode / macOS
+.DS_Store
+build/
+*.app
+*.zip
+*.dylib
+*.swp
+
+# Python (just in case you use it again)
+__pycache__/
+*.py[cod]
+
+# App-specific build outputs
+GhostType.app
+GhostType.zip

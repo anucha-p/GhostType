@@ -1,0 +1,1 @@
+To build app icon: sips -z 1024 1024 icon_transparent.png --out icon_1024.png && mkdir MickeyIcon.iconset && cp icon_1024.png MickeyIcon.iconset/icon_512x512@2x.png && iconutil -c icns MickeyIcon.iconset -o AppIcon.icns
