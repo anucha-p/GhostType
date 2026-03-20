@@ -16,10 +16,16 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     var appState = AppState()
     var keystrokeWindowController: KeystrokeWindowController!
     var mouseWindowController: MouseWindowController!
+    var drawingWindowController: DrawingWindowController!
     var inputMonitor: InputMonitor!
     var statusItem: NSStatusItem!
     
+    // --- Settings Window ---
+    var settingsWindow: NSWindow?
+    
     func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.setActivationPolicy(.accessory)
+        
         let options: NSDictionary = [kAXTrustedCheckOptionPrompt.takeRetainedValue() as NSString: true]
         let accessEnabled = AXIsProcessTrustedWithOptions(options)
         
@@ -40,6 +46,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         
         keystrokeWindowController = KeystrokeWindowController(appState: appState)
         mouseWindowController = MouseWindowController(appState: appState)
+        drawingWindowController = DrawingWindowController(appState: appState)
         inputMonitor = InputMonitor(appState: appState, mouseWindowController: mouseWindowController)
         
         setupMenu()
@@ -47,10 +54,37 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
     
     func setupMenu() {
-        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        if let btn = statusItem.button { btn.title = "🖱" }
+        statusItem = NSStatusBar.system.statusItem(withLength: 28) // Fixed length for icon
+        if let btn = statusItem.button {
+            if let image = NSImage(named: "AppIcon") {
+                let size = NSSize(width: 18, height: 18)
+                image.size = size
+                image.isTemplate = true // Ensures it works in both light and dark modes
+                btn.image = image
+            } else {
+                btn.title = "👻"
+            }
+        }
         
         let menu = NSMenu()
+        
+        // --- New Settings Item ---
+        menu.addItem(NSMenuItem(title: "Settings...", action: #selector(showSettings), keyEquivalent: ","))
+        menu.addItem(NSMenuItem.separator())
+        
+        // --- Key Casting ---
+        let castingItem = NSMenuItem(title: "Enable Key Casting", action: #selector(toggleKeyCasting), keyEquivalent: "")
+        castingItem.state = appState.isKeyCastingEnabled ? .on : .off
+        castingItem.target = self
+        menu.addItem(castingItem)
+        menu.addItem(NSMenuItem.separator())
+        
+        // --- Drawing ---
+        let clearDrawingItem = NSMenuItem(title: "Clear Drawings", action: #selector(clearDrawings), keyEquivalent: "x")
+        clearDrawingItem.keyEquivalentModifierMask = [.command, .shift]
+        clearDrawingItem.target = self
+        menu.addItem(clearDrawingItem)
+        menu.addItem(NSMenuItem.separator())
         
         // --- Overlay corner ---
         let cornerTitle = NSMenuItem(title: "Overlay Position", action: nil, keyEquivalent: "")
@@ -71,7 +105,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         fontTitle.isEnabled = false
         menu.addItem(fontTitle)
         
-        let fontMenu = NSMenu()
         let increaseFont = NSMenuItem(title: "  Increase Size", action: #selector(incFont), keyEquivalent: "+")
         increaseFont.target = self
         let decreaseFont = NSMenuItem(title: "  Decrease Size", action: #selector(decFont), keyEquivalent: "-")
@@ -105,9 +138,52 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(colorItem)
         
         menu.addItem(NSMenuItem.separator())
+        
+        // --- Dock Icon / UI Helper ---
+        let dockItem = NSMenuItem(title: "Show in Dock", action: #selector(toggleDockIcon), keyEquivalent: "")
+        dockItem.state = (NSApp.activationPolicy() == .regular) ? .on : .off
+        dockItem.target = self
+        menu.addItem(dockItem)
+        
+        menu.addItem(NSMenuItem.separator())
         menu.addItem(NSMenuItem(title: "Quit GhostType", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
         
         statusItem.menu = menu
+    }
+    
+    @objc func showSettings() {
+        if settingsWindow == nil {
+            let contentView = SettingsView(appState: appState)
+            let window = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),
+                styleMask: [.titled, .closable, .miniaturizable],
+                backing: .buffered, defer: false)
+            window.center()
+            window.title = "GhostType Settings"
+            window.contentView = NSHostingView(rootView: contentView)
+            window.isReleasedWhenClosed = false
+            settingsWindow = window
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        settingsWindow?.makeKeyAndOrderFront(nil)
+    }
+    
+    @objc func toggleKeyCasting() {
+        appState.isKeyCastingEnabled.toggle()
+        setupMenu()
+    }
+    
+    @objc func clearDrawings() {
+        appState.drawings.removeAll()
+    }
+    
+    @objc func toggleDockIcon() {
+        if NSApp.activationPolicy() == .regular {
+            NSApp.setActivationPolicy(.accessory)
+        } else {
+            NSApp.setActivationPolicy(.regular)
+        }
+        setupMenu()
     }
     
     @objc func incFont() {
@@ -122,7 +198,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     
     @objc func toggleHighlight(_ sender: NSMenuItem) {
         appState.showMouseHighlight.toggle()
-        setupMenu() // Re-render menu to update checks
+        setupMenu()
         mouseWindowController.updateVisibility()
     }
     

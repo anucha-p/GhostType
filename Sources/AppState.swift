@@ -63,6 +63,41 @@ class AppState: ObservableObject {
         didSet { UserDefaults.standard.set(highlightColorIndex, forKey: "highlightColorIndex") }
     }
     
+    @Published var isKeyCastingEnabled: Bool = UserDefaults.standard.object(forKey: "isKeyCastingEnabled") == nil ? true : UserDefaults.standard.bool(forKey: "isKeyCastingEnabled") {
+        didSet { UserDefaults.standard.set(isKeyCastingEnabled, forKey: "isKeyCastingEnabled") }
+    }
+    
+    // --- Drawing State ---
+    struct Drawing: Identifiable, Equatable {
+        let id = UUID()
+        var type: DrawingType
+        var startPoint: CGPoint
+        var endPoint: CGPoint
+        var color: Color
+    }
+    
+    enum DrawingType {
+        case rectangle, arrow
+    }
+    
+    @Published var drawings: [Drawing] = []
+    @Published var currentDrawing: Drawing?
+    
+    // --- Shortcut Settings ---
+    @Published var rectShortcutKey: Int = UserDefaults.standard.object(forKey: "rectShortcutKey") == nil ? 15 : UserDefaults.standard.integer(forKey: "rectShortcutKey") { // 15 is 'R'
+        didSet { UserDefaults.standard.set(rectShortcutKey, forKey: "rectShortcutKey") }
+    }
+    @Published var rectShortcutModifiers: UInt = UserDefaults.standard.object(forKey: "rectShortcutModifiers") == nil ? UInt(NSEvent.ModifierFlags([.command, .control]).rawValue) : UInt(UserDefaults.standard.integer(forKey: "rectShortcutModifiers")) {
+        didSet { UserDefaults.standard.set(Int(rectShortcutModifiers), forKey: "rectShortcutModifiers") }
+    }
+    
+    @Published var arrowShortcutKey: Int = UserDefaults.standard.object(forKey: "arrowShortcutKey") == nil ? 0 : UserDefaults.standard.integer(forKey: "arrowShortcutKey") { // 0 is 'A'
+        didSet { UserDefaults.standard.set(arrowShortcutKey, forKey: "arrowShortcutKey") }
+    }
+    @Published var arrowShortcutModifiers: UInt = UserDefaults.standard.object(forKey: "arrowShortcutModifiers") == nil ? UInt(NSEvent.ModifierFlags([.command, .control, .option]).rawValue) : UInt(UserDefaults.standard.integer(forKey: "arrowShortcutModifiers")) {
+        didSet { UserDefaults.standard.set(Int(arrowShortcutModifiers), forKey: "arrowShortcutModifiers") }
+    }
+    
     @Published var isMouseDown: Bool = false
     
     func addKeys(_ keys: String) {

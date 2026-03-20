@@ -83,16 +83,48 @@ class InputMonitor {
     }
     
     private func handleMouse(_ event: NSEvent) {
-        mouseWindowController.updatePosition(to: NSEvent.mouseLocation)
+        let mouseLoc = NSEvent.mouseLocation
+        mouseWindowController.updatePosition(to: mouseLoc)
+        
+        let flags = event.modifierFlags.intersection([.deviceIndependentFlagsMask])
+        let modMask: NSEvent.ModifierFlags = [.command, .control, .option, .shift]
+        let currentMods = flags.intersection(modMask).rawValue
+        
+        let isDrawingRect = currentMods == UInt64(appState.rectShortcutModifiers)
+        let isDrawingArrow = currentMods == UInt64(appState.arrowShortcutModifiers)
         
         switch event.type {
-        case .leftMouseDown, .rightMouseDown, .otherMouseDown:
+        case .leftMouseDown:
             appState.isMouseDown = true
-            let msg = event.type == .leftMouseDown ? "🖱 Left Click" : (event.type == .rightMouseDown ? "🖱 Right Click" : "🖱 Middle Click")
-            appState.addKeys(msg)
+            if isDrawingRect || isDrawingArrow {
+                appState.currentDrawing = AppState.Drawing(
+                    type: isDrawingRect ? .rectangle : .arrow,
+                    startPoint: mouseLoc,
+                    endPoint: mouseLoc,
+                    color: (HighlightColorChoice(rawValue: appState.highlightColorIndex) ?? .yellow).color
+                )
+            } else {
+                if appState.isKeyCastingEnabled {
+                    appState.addKeys("🖱 Left Click")
+                }
+            }
             isTypingWord = false
-        case .leftMouseUp, .rightMouseUp, .otherMouseUp:
+        case .leftMouseDragged:
+            if var current = appState.currentDrawing {
+                current.endPoint = mouseLoc
+                appState.currentDrawing = current
+            }
+        case .leftMouseUp:
             appState.isMouseDown = false
+            if let current = appState.currentDrawing {
+                appState.drawings.append(current)
+                appState.currentDrawing = nil
+            }
+        case .rightMouseDown:
+            if appState.isKeyCastingEnabled {
+                appState.addKeys("🖱 Right Click")
+            }
+            isTypingWord = false
         default:
             break
         }
@@ -121,11 +153,11 @@ class InputMonitor {
     private func handleKey(_ event: NSEvent) {
         if event.type == .flagsChanged {
             let newFlags = event.modifierFlags.intersection([.deviceIndependentFlagsMask])
-            
             let oldMods = currentModifiers.intersection([.control, .option, .shift, .command, .capsLock, .function])
             let newMods = newFlags.intersection([.control, .option, .shift, .command, .capsLock, .function])
-            
             currentModifiers = newFlags
+            
+            if !appState.isKeyCastingEnabled { return }
             
             if newMods.rawValue > oldMods.rawValue {
                 let modStr = getModifierString(flags: newMods)
@@ -145,6 +177,14 @@ class InputMonitor {
         }
         
         guard event.type == .keyDown else { return }
+        
+        // --- Special Case: Clear Drawings (Cmd + Shift + X) ---
+        if event.modifierFlags.contains([.command, .shift]) && event.keyCode == 7 { // 7 is 'X'
+            appState.drawings.removeAll()
+            return
+        }
+        
+        if !appState.isKeyCastingEnabled { return }
         
         let hasCmd = currentModifiers.contains(.command)
         let hasCtrl = currentModifiers.contains(.control)
