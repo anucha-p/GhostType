@@ -27,7 +27,7 @@ struct ArrowShape: Shape {
         let dx = end.x - start.x
         let dy = end.y - start.y
         let angle = atan2(dy, dx)
-        let headLength: CGFloat = 20
+        let headLength: CGFloat = 24
         let headAngle: CGFloat = .pi / 6
         
         let p1 = CGPoint(x: end.x - headLength * cos(angle - headAngle),
@@ -46,59 +46,170 @@ struct ArrowShape: Shape {
 
 struct DrawingView: View {
     @ObservedObject var appState: AppState
-    
+    let screenFrame: CGRect
+    let isMainScreen: Bool
+
     var body: some View {
         ZStack {
             ForEach(appState.drawings) { drawing in
                 renderDrawing(drawing)
             }
-            
+
             if let current = appState.currentDrawing {
                 renderDrawing(current)
             }
+            
+            // --- Hint Overlay (Only on main screen or all? Let's do all for visibility) ---
+            if appState.isDrawingModeActive && isMainScreen {
+                let corner = (OverlayCorner(rawValue: appState.overlayCorner) ?? .bottomRight).opposite
+                
+                VStack {
+                    if corner == .bottomLeft || corner == .bottomRight { Spacer() }
+                    
+                    HStack {
+                        if corner == .topRight || corner == .bottomRight { Spacer() }
+                        
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack(spacing: 6) {
+                                Image(systemName: "paintbrush.fill")
+                                Text("Drawing")
+                                    .fontWeight(.bold)
+                            }
+                            .font(.system(size: 14))
+                            .foregroundColor(.yellow)
+                            
+                            VStack(alignment: .leading, spacing: 4) {
+                                MiniHintItem(label: "1", desc: "Rect", isActive: appState.selectedDrawingType == .rectangle)
+                                MiniHintItem(label: "2", desc: "Arrow", isActive: appState.selectedDrawingType == .arrow)
+                                MiniHintItem(label: "⌃", desc: "Draw", isActive: appState.isMouseDown)
+                                MiniHintItem(label: "⌃X", desc: "Clear", isActive: false)
+                                MiniHintItem(label: "Esc", desc: "Exit", isActive: false)
+                            }
+                        }
+                        .padding(12)
+                        .background(VisualEffectView(material: .hudWindow, blendingMode: .withinWindow).cornerRadius(10))
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.white.opacity(0.1), lineWidth: 1))
+                        .shadow(radius: 10)
+                        
+                        if corner == .topLeft || corner == .bottomLeft { Spacer() }
+                    }
+                    
+                    if corner == .topLeft || corner == .topRight { Spacer() }
+                }
+                .padding(30)
+                .transition(.opacity.combined(with: .scale))
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .animation(.spring(), value: appState.isDrawingModeActive)
     }
-    
+
     @ViewBuilder
     func renderDrawing(_ drawing: AppState.Drawing) -> some View {
-        let rect = CGRect(
-            x: min(drawing.startPoint.x, drawing.endPoint.x),
-            y: min(drawing.startPoint.y, drawing.endPoint.y),
-            width: abs(drawing.endPoint.x - drawing.startPoint.x),
-            height: abs(drawing.endPoint.y - drawing.startPoint.y)
-        )
-        
+        // Transform screen coordinates to window coordinates
+        let start = screenToWindow(drawing.startPoint)
+        let end = screenToWindow(drawing.endPoint)
+
         if drawing.type == .rectangle {
+            let rect = CGRect(
+                x: min(start.x, end.x),
+                y: min(start.y, end.y),
+                width: abs(end.x - start.x),
+                height: abs(end.y - start.y)
+            )
+
             Rectangle()
-                .stroke(drawing.color, lineWidth: 4)
+                .stroke(drawing.color, style: StrokeStyle(lineWidth: 6, lineCap: .round, lineJoin: .round))
+                .shadow(color: drawing.color.opacity(0.5), radius: 2)
                 .frame(width: rect.width, height: rect.height)
                 .position(x: rect.midX, y: rect.midY)
         } else {
-            ArrowShape(start: drawing.startPoint, end: drawing.endPoint)
-                .stroke(drawing.color, lineWidth: 4)
+            ArrowShape(start: start, end: end)
+                .stroke(drawing.color, style: StrokeStyle(lineWidth: 6, lineCap: .round, lineJoin: .round))
+                .shadow(color: drawing.color.opacity(0.5), radius: 2)
+        }
+    }
+
+    private func screenToWindow(_ point: CGPoint) -> CGPoint {
+        // Convert screen coordinates (bottom-left origin) to window coordinates (top-left origin)
+        return CGPoint(
+            x: point.x - screenFrame.minX,
+            y: screenFrame.maxY - point.y
+        )
+    }
+}
+
+struct MiniHintItem: View {
+    let label: String
+    let desc: String
+    let isActive: Bool
+    
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(label)
+                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                .padding(.horizontal, 4)
+                .padding(.vertical, 2)
+                .background(isActive ? Color.yellow : Color.white.opacity(0.2))
+                .foregroundColor(isActive ? .black : .white)
+                .cornerRadius(4)
+            
+            Text(desc)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundColor(isActive ? .yellow : .white.opacity(0.7))
         }
     }
 }
 
-class DrawingWindowController {
-    let window: DrawingOverlayWindow
-    let appState: AppState
+struct VisualEffectView: NSViewRepresentable {
+    let material: NSVisualEffectView.Material
+    let blendingMode: NSVisualEffectView.BlendingMode
     
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = material
+        view.blendingMode = blendingMode
+        view.state = .active
+        return view
+    }
+    
+    func updateNSView(_ nsView: NSVisualEffectView, context: Context) {
+        nsView.material = material
+        nsView.blendingMode = blendingMode
+    }
+}
+
+class DrawingWindowController {
+    var windows: [DrawingOverlayWindow] = []
+    let appState: AppState
+
     init(appState: AppState) {
         self.appState = appState
-        window = DrawingOverlayWindow(contentRect: .zero, styleMask: [.borderless], backing: .buffered, defer: false)
-        window.contentView = NSHostingView(rootView: DrawingView(appState: appState))
-        window.makeKeyAndOrderFront(nil)
-        
+        updatePosition()
+
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             self?.updatePosition()
         }
-        updatePosition()
     }
-    
+
     func updatePosition() {
-        guard let screen = NSScreen.main else { return }
-        window.setFrame(screen.frame, display: true)
+        // Close existing windows
+        for window in windows {
+            window.close()
+        }
+        windows.removeAll()
+
+        let screens = NSScreen.screens
+        for (index, screen) in screens.enumerated() {
+            let frame = screen.frame
+            let window = DrawingOverlayWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
+            
+            // Pass the screen frame to the view for coordinate transformation
+            let drawingView = DrawingView(appState: appState, screenFrame: frame, isMainScreen: index == 0)
+            window.contentView = NSHostingView(rootView: drawingView)
+            window.setFrame(frame, display: true)
+            window.makeKeyAndOrderFront(nil)
+            windows.append(window)
+        }
     }
 }

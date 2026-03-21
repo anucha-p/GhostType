@@ -18,6 +18,15 @@ enum OverlayCorner: Int, CaseIterable {
         case .bottomRight: return "Bottom Right"
         }
     }
+    
+    var opposite: OverlayCorner {
+        switch self {
+        case .topLeft: return .bottomRight
+        case .topRight: return .bottomLeft
+        case .bottomLeft: return .topRight
+        case .bottomRight: return .topLeft
+        }
+    }
 }
 
 enum HighlightColorChoice: Int, CaseIterable {
@@ -68,16 +77,17 @@ class AppState: ObservableObject {
     }
     
     // --- Drawing State ---
+    enum DrawingType: String, Codable {
+        case rectangle
+        case arrow
+    }
+
     struct Drawing: Identifiable, Equatable {
         let id = UUID()
         var type: DrawingType
         var startPoint: CGPoint
         var endPoint: CGPoint
         var color: Color
-    }
-    
-    enum DrawingType {
-        case rectangle, arrow
     }
     
     @Published var drawings: [Drawing] = []
@@ -98,7 +108,45 @@ class AppState: ObservableObject {
         didSet { UserDefaults.standard.set(Int(arrowShortcutModifiers), forKey: "arrowShortcutModifiers") }
     }
     
+    @Published var toggleDrawingShortcutKey: Int = 2 // 'D'
+    @Published var toggleKeycastingShortcutKey: Int = 40 // 'K'
+    @Published var toggleMouseShortcutKey: Int = 46 // 'M'
+    @Published var toggleAllShortcutKey: Int = 44 // '/'
+    @Published var toggleShortcutModifiers: UInt = UInt(NSEvent.ModifierFlags([.command, .control]).rawValue)
+    
+    @Published var isDrawingModeActive: Bool = false {
+        didSet {
+            if !isDrawingModeActive {
+                drawings.removeAll()
+            }
+        }
+    }
+    @Published var selectedDrawingType: DrawingType = .rectangle
+    
     @Published var isMouseDown: Bool = false
+    
+    private var lastActiveStates: (casting: Bool, mouse: Bool, drawing: Bool)?
+    
+    func toggleAllModes() {
+        if isKeyCastingEnabled || showMouseHighlight || isDrawingModeActive {
+            // Save state and turn all off
+            lastActiveStates = (isKeyCastingEnabled, showMouseHighlight, isDrawingModeActive)
+            isKeyCastingEnabled = false
+            showMouseHighlight = false
+            isDrawingModeActive = false
+        } else {
+            // Restore state
+            if let last = lastActiveStates {
+                isKeyCastingEnabled = last.casting
+                showMouseHighlight = last.mouse
+                isDrawingModeActive = last.drawing
+            } else {
+                // Default: Enable main features
+                isKeyCastingEnabled = true
+                showMouseHighlight = true
+            }
+        }
+    }
     
     func addKeys(_ keys: String) {
         DispatchQueue.main.async {

@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import Combine
 
 @main
 struct GhostTypeApp: App {
@@ -23,26 +24,85 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     // --- Settings Window ---
     var settingsWindow: NSWindow?
     
+    var permissionTimer: Timer?
+    var permissionWindow: NSWindow?
+    
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
-        
-        let options: NSDictionary = [kAXTrustedCheckOptionPrompt.takeRetainedValue() as NSString: true]
+        checkAccessibility()
+    }
+    
+    func checkAccessibility() {
+        let options: NSDictionary = [kAXTrustedCheckOptionPrompt.takeRetainedValue() as NSString: false]
         let accessEnabled = AXIsProcessTrustedWithOptions(options)
         
-        if !accessEnabled {
-            let alert = NSAlert()
-            alert.messageText = "Accessibility Permissions Required"
-            alert.informativeText = "GhostType needs Accessibility permissions to monitor your keystrokes globally. Please grant them in System Settings > Privacy & Security > Accessibility, then restart the app."
-            alert.alertStyle = .warning
-            alert.addButton(withTitle: "Open Security Settings")
-            alert.addButton(withTitle: "Quit")
-            
-            if alert.runModal() == .alertFirstButtonReturn {
-                NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
-            }
-            NSApplication.shared.terminate(self)
-            return
+        if accessEnabled {
+            permissionTimer?.invalidate()
+            permissionWindow?.close()
+            setupApp()
+        } else {
+            showAccessibilityPrompt()
         }
+    }
+    
+    func showAccessibilityPrompt() {
+        if permissionWindow != nil { return }
+        
+        let alertView = VStack(spacing: 20) {
+            Image(systemName: "hand.raised.fill")
+                .font(.system(size: 40))
+                .foregroundColor(.orange)
+            
+            Text("Accessibility Access Required")
+                .font(.headline)
+            
+            Text("GhostType needs permission to monitor keystrokes and mouse events for overlay and drawing features.")
+                .multilineTextAlignment(.center)
+                .font(.subheadline)
+                .foregroundColor(.secondary)
+            
+            VStack(spacing: 12) {
+                Button("Open System Settings") {
+                    NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
+                }
+                .buttonStyle(.borderedProminent)
+                
+                Button("Check Again") {
+                    self.checkAccessibility()
+                }
+                
+                Button("Quit") {
+                    NSApp.terminate(nil)
+                }
+                .buttonStyle(.plain)
+                .foregroundColor(.red)
+            }
+        }
+        .padding(30)
+        .frame(width: 350)
+        
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 350, height: 400),
+            styleMask: [.titled, .closable],
+            backing: .buffered, defer: false)
+        window.center()
+        window.title = "GhostType Permissions"
+        window.contentView = NSHostingView(rootView: alertView)
+        window.isReleasedWhenClosed = false
+        window.level = .floating
+        
+        self.permissionWindow = window
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        
+        // Poll every 2 seconds
+        permissionTimer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
+            self?.checkAccessibility()
+        }
+    }
+    
+    func setupApp() {
+        if inputMonitor != nil { return } // Already setup
         
         keystrokeWindowController = KeystrokeWindowController(appState: appState)
         mouseWindowController = MouseWindowController(appState: appState)
@@ -51,15 +111,37 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         
         setupMenu()
         inputMonitor.start()
+        
+        // Observe Drawing Mode to update menu checkmark
+        appState.$isDrawingModeActive.sink { [weak self] isActive in
+            DispatchQueue.main.async {
+                self?.updateDrawingMenu(isActive)
+            }
+        }.store(in: &cancellables)
+    }
+    
+    private var cancellables = Set<AnyCancellable>()
+    private var drawingMenuItem: NSMenuItem?
+    
+    func updateDrawingMenu(_ isActive: Bool) {
+        drawingMenuItem?.state = isActive ? .on : .off
     }
     
     func setupMenu() {
-        statusItem = NSStatusBar.system.statusItem(withLength: 28) // Fixed length for icon
+        if statusItem == nil {
+            statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        }
+        
+        guard let statusItem = statusItem else { return }
+        
         if let btn = statusItem.button {
             if let image = NSImage(named: "AppIcon") {
                 let size = NSSize(width: 18, height: 18)
                 image.size = size
-                image.isTemplate = true // Ensures it works in both light and dark modes
+                image.isTemplate = false // AppIcon is likely color, don't use template
+                btn.image = image
+            } else if let image = NSImage(systemSymbolName: "paintbrush.fill", accessibilityDescription: "GhostType") {
+                image.isTemplate = true
                 btn.image = image
             } else {
                 btn.title = "👻"
@@ -68,22 +150,43 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         
         let menu = NSMenu()
         
-        // --- New Settings Item ---
+        // --- Settings & Master Toggle ---
         menu.addItem(NSMenuItem(title: "Settings...", action: #selector(showSettings), keyEquivalent: ","))
+        
+        let allToggleItem = NSMenuItem(title: "Pause All Modes", action: #selector(toggleAll), keyEquivalent: "/")
+        allToggleItem.keyEquivalentModifierMask = [.command, .control]
+        allToggleItem.target = self
+        menu.addItem(allToggleItem)
+        
         menu.addItem(NSMenuItem.separator())
         
-        // --- Key Casting ---
-        let castingItem = NSMenuItem(title: "Enable Key Casting", action: #selector(toggleKeyCasting), keyEquivalent: "")
+        // --- Grouped Settings ---
+        let castingItem = NSMenuItem(title: "Enable Keystroke Casting", action: #selector(toggleKeyCasting), keyEquivalent: "k")
+        castingItem.keyEquivalentModifierMask = [.command, .control]
         castingItem.state = appState.isKeyCastingEnabled ? .on : .off
         castingItem.target = self
         menu.addItem(castingItem)
+        
+        let highlightItem = NSMenuItem(title: "Enable Mouse Highlight", action: #selector(toggleMouseHighlight), keyEquivalent: "m")
+        highlightItem.keyEquivalentModifierMask = [.command, .control]
+        highlightItem.state = appState.showMouseHighlight ? .on : .off
+        highlightItem.target = self
+        menu.addItem(highlightItem)
+        
+        let drawingItem = NSMenuItem(title: "Enable Drawing Mode", action: #selector(toggleDrawingMode), keyEquivalent: "d")
+        drawingItem.keyEquivalentModifierMask = [.command, .control]
+        drawingItem.state = appState.isDrawingModeActive ? .on : .off
+        drawingItem.target = self
+        menu.addItem(drawingItem)
+        self.drawingMenuItem = drawingItem
+        
         menu.addItem(NSMenuItem.separator())
         
-        // --- Drawing ---
-        let clearDrawingItem = NSMenuItem(title: "Clear Drawings", action: #selector(clearDrawings), keyEquivalent: "x")
-        clearDrawingItem.keyEquivalentModifierMask = [.command, .shift]
+        let clearDrawingItem = NSMenuItem(title: "Clear All Drawings", action: #selector(clearDrawings), keyEquivalent: "x")
+        clearDrawingItem.keyEquivalentModifierMask = [.control]
         clearDrawingItem.target = self
         menu.addItem(clearDrawingItem)
+        
         menu.addItem(NSMenuItem.separator())
         
         // --- Overlay corner ---
@@ -151,11 +254,16 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem.menu = menu
     }
     
+    @objc func toggleAll() {
+        appState.toggleAllModes()
+        setupMenu()
+    }
+    
     @objc func showSettings() {
         if settingsWindow == nil {
             let contentView = SettingsView(appState: appState)
             let window = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),
+                contentRect: NSRect(x: 0, y: 0, width: 480, height: 580),
                 styleMask: [.titled, .closable, .miniaturizable],
                 backing: .buffered, defer: false)
             window.center()
@@ -171,6 +279,15 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func toggleKeyCasting() {
         appState.isKeyCastingEnabled.toggle()
         setupMenu()
+    }
+    
+    @objc func toggleMouseHighlight() {
+        appState.showMouseHighlight.toggle()
+        setupMenu()
+    }
+    
+    @objc func toggleDrawingMode() {
+        appState.isDrawingModeActive.toggle()
     }
     
     @objc func clearDrawings() {

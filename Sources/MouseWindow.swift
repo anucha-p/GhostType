@@ -6,7 +6,7 @@ class MouseHighlightWindow: NSWindow {
         super.init(contentRect: contentRect, styleMask: style, backing: backingStore, defer: flag)
         self.isOpaque = false
         self.backgroundColor = NSColor.clear
-        self.level = .screenSaver
+        self.level = NSWindow.Level(Int(CGShieldingWindowLevel()))
         self.ignoresMouseEvents = true
         self.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
         self.hasShadow = false

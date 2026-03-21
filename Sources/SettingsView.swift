@@ -3,43 +3,55 @@ import AppKit
 
 struct SettingsView: View {
     @ObservedObject var appState: AppState
+
+    var body: some View {
+        TabView {
+            GeneralSettingsView(appState: appState)
+                .tabItem {
+                    Label("General", systemImage: "gearshape")
+                }
+            
+            MouseSettingsView(appState: appState)
+                .tabItem {
+                    Label("Mouse", systemImage: "mouse")
+                }
+            
+            DrawingSettingsView(appState: appState)
+                .tabItem {
+                    Label("Drawing", systemImage: "pencil.tip.crop.circle")
+                }
+        }
+        .frame(width: 500, height: 420)
+        .padding()
+    }
+}
+
+struct GeneralSettingsView: View {
+    @ObservedObject var appState: AppState
     
     var body: some View {
         Form {
-            Section(header: Text("Keystroke Overlay")) {
+            Section(header: Text("Keystroke Overlay").fontWeight(.bold)) {
                 Toggle("Enable Key Casting", isOn: $appState.isKeyCastingEnabled)
                 
-                HStack {
-                    Text("Font Size")
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Font Size: \(Int(appState.fontSize)) pt")
                     Slider(value: $appState.fontSize, in: 12...72, step: 4)
-                    Text("\(Int(appState.fontSize)) pt")
+                        .tint(.blue)
                 }
+                .padding(.vertical, 5)
             }
             
-            Section(header: Text("Drawing Shortcuts")) {
-                Text("Hold modifiers + drag to draw on screen.")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                
-                ShortcutConfigView(
-                    label: "Rectangle",
-                    key: $appState.rectShortcutKey,
-                    modifiers: $appState.rectShortcutModifiers
-                )
-                
-                ShortcutConfigView(
-                    label: "Arrow",
-                    key: $appState.arrowShortcutKey,
-                    modifiers: $appState.arrowShortcutModifiers
-                )
-                
-                Button("Clear All Drawings") {
-                    appState.drawings.removeAll()
+            Section(header: Text("Overlay Position").fontWeight(.bold)) {
+                Picker("Position", selection: $appState.overlayCorner) {
+                    ForEach(OverlayCorner.allCases, id: \.rawValue) { corner in
+                        Text(corner.title).tag(corner.rawValue)
+                    }
                 }
-                .keyboardShortcut("x", modifiers: [.command, .shift])
+                .pickerStyle(.segmented)
             }
             
-            Section(header: Text("App Behavior")) {
+            Section(header: Text("App Behavior").fontWeight(.bold)) {
                 Toggle("Show in Dock", isOn: Binding(
                     get: { NSApp.activationPolicy() == .regular },
                     set: { show in
@@ -50,78 +62,101 @@ struct SettingsView: View {
                         }
                     }
                 ))
-                Text("Enabling this makes the app easier to find in the Dock and Force Quit window.")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                
+                HStack {
+                    Text("Master Toggle Shortcut")
+                    Spacer()
+                    Text("⌃⌘/").foregroundColor(.secondary)
+                }
             }
         }
-        .padding()
-        .frame(width: 400)
     }
 }
 
-struct ShortcutConfigView: View {
-    let label: String
-    @Binding var key: Int
-    @Binding var modifiers: UInt
+struct MouseSettingsView: View {
+    @ObservedObject var appState: AppState
     
     var body: some View {
-        HStack {
-            Text(label)
-                .frame(width: 80, alignment: .leading)
-            
-            // Simplified modifier picker
-            Toggle("⌘", isOn: modifierBinding(.command))
-            Toggle("⌥", isOn: modifierBinding(.option))
-            Toggle("⌃", isOn: modifierBinding(.control))
-            Toggle("⇧", isOn: modifierBinding(.shift))
-            
-            // Simple key code to character map (subset)
-            Picker("", selection: $key) {
-                Text("A").tag(0)
-                Text("B").tag(11)
-                Text("C").tag(8)
-                Text("D").tag(2)
-                Text("E").tag(14)
-                Text("F").tag(3)
-                Text("G").tag(5)
-                Text("H").tag(4)
-                Text("I").tag(34)
-                Text("J").tag(38)
-                Text("K").tag(40)
-                Text("L").tag(37)
-                Text("M").tag(46)
-                Text("N").tag(45)
-                Text("O").tag(31)
-                Text("P").tag(35)
-                Text("Q").tag(12)
-                Text("R").tag(15)
-                Text("S").tag(1)
-                Text("T").tag(17)
-                Text("U").tag(32)
-                Text("V").tag(9)
-                Text("W").tag(13)
-                Text("X").tag(7)
-                Text("Y").tag(16)
-                Text("Z").tag(6)
+        Form {
+            Section(header: Text("Highlight").fontWeight(.bold)) {
+                Toggle("Enable Mouse Highlight", isOn: $appState.showMouseHighlight)
+                
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Highlight Color")
+                    HStack(spacing: 15) {
+                        ForEach(HighlightColorChoice.allCases, id: \.rawValue) { choice in
+                            Circle()
+                                .fill(choice.color)
+                                .frame(width: 24, height: 24)
+                                .overlay(
+                                    Circle()
+                                        .stroke(Color.white, lineWidth: appState.highlightColorIndex == choice.rawValue ? 3 : 0)
+                                )
+                                .shadow(radius: appState.highlightColorIndex == choice.rawValue ? 4 : 0)
+                                .onTapGesture {
+                                    appState.highlightColorIndex = choice.rawValue
+                                }
+                        }
+                    }
+                }
+                .padding(.vertical, 8)
             }
-            .pickerStyle(.menu)
-            .frame(width: 60)
+            
+            Text("Tip: Toggle mouse highlight anytime with ⌃⌘M")
+                .font(.caption)
+                .foregroundColor(.secondary)
         }
     }
+}
+
+struct DrawingSettingsView: View {
+    @ObservedObject var appState: AppState
     
-    private func modifierBinding(_ flag: NSEvent.ModifierFlags) -> Binding<Bool> {
-        Binding(
-            get: { NSEvent.ModifierFlags(rawValue: modifiers).contains(flag) },
-            set: { enabled in
-                var newFlags = NSEvent.ModifierFlags(rawValue: modifiers)
-                if enabled {
-                    newFlags.insert(flag)
-                } else {
-                    newFlags.remove(flag)
+    var body: some View {
+        Form {
+            Section(header: Text("Drawing Tools").fontWeight(.bold)) {
+                Toggle("Enable Drawing Mode", isOn: $appState.isDrawingModeActive)
+                
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Shortcuts & Commands:")
+                        .fontWeight(.semibold)
+                        .padding(.bottom, 2)
+                    
+                    Group {
+                        HStack {
+                            Text("⌃⌘D").bold().frame(width: 50, alignment: .leading)
+                            Text("Toggle Drawing Mode")
+                        }
+                        HStack {
+                            Text("⌃X").bold().frame(width: 50, alignment: .leading)
+                            Text("Clear All Drawings")
+                        }
+                        HStack {
+                            Text("1, 2").bold().frame(width: 50, alignment: .leading)
+                            Text("Select Rectangle / Arrow")
+                        }
+                        HStack {
+                            Text("Esc").bold().frame(width: 50, alignment: .leading)
+                            Text("Exit Drawing Mode")
+                        }
+                    }
+                    .font(.caption)
+                    .foregroundColor(.secondary)
                 }
-                modifiers = newFlags.rawValue
+                .padding(.vertical, 8)
+                
+                Button(role: .destructive) {
+                    appState.drawings.removeAll()
+                } label: {
+                    Label("Clear All Drawings", systemImage: "trash")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
             }
-        )
+            
+            Text("Pro tip: Hold ⌃ while in Drawing Mode to start drawing immediately.")
+                .font(.caption)
+                .foregroundColor(.secondary)
+        }
     }
 }

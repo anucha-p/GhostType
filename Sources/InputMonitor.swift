@@ -7,7 +7,9 @@ func eventTapCallback(proxy: CGEventTapProxy, type: CGEventType, event: CGEvent,
     let monitor = Unmanaged<InputMonitor>.fromOpaque(refcon).takeUnretainedValue()
     
     if let nsEvent = NSEvent(cgEvent: event) {
-        monitor.handleEvent(nsEvent)
+        if monitor.handleEvent(nsEvent) {
+            return nil // Suppress event
+        }
     }
     
     return Unmanaged.passUnretained(event)
@@ -47,7 +49,7 @@ class InputMonitor {
         eventTap = CGEvent.tapCreate(
             tap: .cgSessionEventTap,
             place: .headInsertEventTap,
-            options: .listenOnly,
+            options: .defaultTap,
             eventsOfInterest: CGEventMask(mask),
             callback: eventTapCallback,
             userInfo: UnsafeMutableRawPointer(Unmanaged.passUnretained(self).toOpaque())
@@ -71,14 +73,16 @@ class InputMonitor {
         }
     }
     
-    func handleEvent(_ event: NSEvent) {
+    @discardableResult
+    func handleEvent(_ event: NSEvent) -> Bool {
         switch event.type {
         case .leftMouseDown, .rightMouseDown, .otherMouseDown, .leftMouseUp, .rightMouseUp, .otherMouseUp, .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged:
             handleMouse(event)
+            return false
         case .keyDown, .flagsChanged:
-            handleKey(event)
+            return handleKey(event)
         default:
-            break
+            return false
         }
     }
     
@@ -88,17 +92,28 @@ class InputMonitor {
         
         let flags = event.modifierFlags.intersection([.deviceIndependentFlagsMask])
         let modMask: NSEvent.ModifierFlags = [.command, .control, .option, .shift]
-        let currentMods = flags.intersection(modMask).rawValue
+        let modsRaw = flags.intersection(modMask).rawValue
         
-        let isDrawingRect = currentMods == UInt64(appState.rectShortcutModifiers)
-        let isDrawingArrow = currentMods == UInt64(appState.arrowShortcutModifiers)
+        let isDrawingRectShortcut = modsRaw == UInt64(appState.rectShortcutModifiers)
+        let isDrawingArrowShortcut = modsRaw == UInt64(appState.arrowShortcutModifiers)
+        
+        let isDrawingMode = appState.isDrawingModeActive
+        let isHoldingCtrl = flags.contains(.control)
         
         switch event.type {
         case .leftMouseDown:
             appState.isMouseDown = true
-            if isDrawingRect || isDrawingArrow {
+            
+            if isDrawingMode && isHoldingCtrl {
                 appState.currentDrawing = AppState.Drawing(
-                    type: isDrawingRect ? .rectangle : .arrow,
+                    type: appState.selectedDrawingType,
+                    startPoint: mouseLoc,
+                    endPoint: mouseLoc,
+                    color: (HighlightColorChoice(rawValue: appState.highlightColorIndex) ?? .yellow).color
+                )
+            } else if isDrawingRectShortcut || isDrawingArrowShortcut {
+                appState.currentDrawing = AppState.Drawing(
+                    type: isDrawingRectShortcut ? .rectangle : .arrow,
                     startPoint: mouseLoc,
                     endPoint: mouseLoc,
                     color: (HighlightColorChoice(rawValue: appState.highlightColorIndex) ?? .yellow).color
@@ -150,14 +165,15 @@ class InputMonitor {
         return parts.joined(separator: "")
     }
     
-    private func handleKey(_ event: NSEvent) {
+    @discardableResult
+    private func handleKey(_ event: NSEvent) -> Bool {
         if event.type == .flagsChanged {
             let newFlags = event.modifierFlags.intersection([.deviceIndependentFlagsMask])
             let oldMods = currentModifiers.intersection([.control, .option, .shift, .command, .capsLock, .function])
             let newMods = newFlags.intersection([.control, .option, .shift, .command, .capsLock, .function])
             currentModifiers = newFlags
             
-            if !appState.isKeyCastingEnabled { return }
+            if !appState.isKeyCastingEnabled { return false }
             
             if newMods.rawValue > oldMods.rawValue {
                 let modStr = getModifierString(flags: newMods)
@@ -173,18 +189,58 @@ class InputMonitor {
             } else if newMods.rawValue == 0 {
                 lastFlagsString = ""
             }
-            return
+            return false
         }
         
-        guard event.type == .keyDown else { return }
+        guard event.type == .keyDown else { return false }
         
-        // --- Special Case: Clear Drawings (Cmd + Shift + X) ---
-        if event.modifierFlags.contains([.command, .shift]) && event.keyCode == 7 { // 7 is 'X'
+        // --- Special Case: Toggle Drawing Mode (Cmd + Ctrl + D) ---
+        let isCmdPressed = event.modifierFlags.contains(.command)
+        let isCtrlPressed = event.modifierFlags.contains(.control)
+        
+        if isCmdPressed && isCtrlPressed {
+            // Diagnostic: print("Key: \(event.keyCode)")
+            if event.keyCode == appState.toggleDrawingShortcutKey {
+                appState.isDrawingModeActive.toggle()
+                return true
+            }
+            if event.keyCode == appState.toggleKeycastingShortcutKey {
+                appState.isKeyCastingEnabled.toggle()
+                return true
+            }
+            if event.keyCode == appState.toggleMouseShortcutKey {
+                appState.showMouseHighlight.toggle()
+                return true
+            }
+            if event.keyCode == appState.toggleAllShortcutKey || event.keyCode == 42 { // / or \
+                appState.toggleAllModes()
+                return true
+            }
+        }
+        
+        // --- Modal shortcuts when drawing mode is active ---
+        if appState.isDrawingModeActive {
+            if event.keyCode == 53 { // Esc
+                appState.isDrawingModeActive = false
+                return true
+            }
+            if event.keyCode == 18 { // '1'
+                appState.selectedDrawingType = .rectangle
+                return true
+            }
+            if event.keyCode == 19 { // '2'
+                appState.selectedDrawingType = .arrow
+                return true
+            }
+        }
+
+        // --- Special Case: Clear Drawings (Control + X) ---
+        if event.modifierFlags.contains([.control]) && !event.modifierFlags.contains(.command) && event.keyCode == 7 { // 7 is 'X'
             appState.drawings.removeAll()
-            return
+            return true
         }
         
-        if !appState.isKeyCastingEnabled { return }
+        if !appState.isKeyCastingEnabled { return false }
         
         let hasCmd = currentModifiers.contains(.command)
         let hasCtrl = currentModifiers.contains(.control)
@@ -244,5 +300,7 @@ class InputMonitor {
             }
             lastStrokeTime = now
         }
+        
+        return false
     }
 }
