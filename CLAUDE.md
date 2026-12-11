@@ -31,7 +31,8 @@ GhostType is a native macOS menu bar app (LSUIElement=true) that uses global eve
 - Central `ObservableObject` managing all app state
 - Uses `UserDefaults` to persist settings (auto-saves on `didSet`)
 - Manages: key history, overlay position, font size, colors, drawing shortcuts, drawings list
-- Key history auto-removes entries after 2.5 seconds (max 4 entries)
+- Key history auto-removes entries 2.5 seconds after their last update (max 4 entries)
+- The keystroke overlay moves to the display under the cursor when `overlayFollowsCursor` is on (checked whenever `keyHistories` changes)
 
 **InputMonitor (Sources/InputMonitor.swift)**
 - Uses `CGEvent.tapCreate()` to capture global keyboard/mouse events
@@ -40,7 +41,8 @@ GhostType is a native macOS menu bar app (LSUIElement=true) that uses global eve
 - Drawing: in drawing mode ⌃+drag draws the selected shape; at any time, modifiers matching `rectShortcutModifiers` (⌃⌘) or `arrowShortcutModifiers` (⌃⌥⌘) + drag draw a rectangle/arrow. Mouse events of a drawing gesture are suppressed so they don't reach the app underneath
 - Global toggles: `toggleShortcutModifiers` (⌃⌘, exact match) + P (drawing), K (key casting), M (mouse highlight), / (pause all)
 - Re-enables the event tap if macOS disables it (`tapDisabledByTimeout` / `tapDisabledByUserInput`)
-- Ctrl+X clears all drawings (only intercepted while drawing mode is on or drawings are visible)
+- Ctrl+X clears all drawings and Ctrl+Z undoes the last one (only intercepted while drawing mode is on or drawings are visible)
+- Left/right clicks add a `ClickRipple` to `AppState.clickRipples` (shown only while the mouse highlight and `showClickRipples` are on); ripples are rendered by `DrawingView` on every display
 - Keystrokes are not displayed while secure input (password fields) is active
 
 **Window Controllers (three overlay windows)**

@@ -49,6 +49,8 @@ struct GeneralSettingsView: View {
                     }
                 }
                 .pickerStyle(.segmented)
+                
+                Toggle("Show on the display under the cursor", isOn: $appState.overlayFollowsCursor)
             }
             
             Section(header: Text("App Behavior").fontWeight(.bold)) {
@@ -102,6 +104,13 @@ struct MouseSettingsView: View {
                 .padding(.vertical, 8)
             }
             
+            Section(header: Text("Clicks").fontWeight(.bold)) {
+                Toggle("Show click ripples", isOn: $appState.showClickRipples)
+                Text("Left click: highlight color · Right click: contrasting color · Double click: double ring")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
+            
             Text("Tip: Toggle mouse highlight anytime with ⌃⌘M")
                 .font(.caption)
                 .foregroundColor(.secondary)
@@ -138,6 +147,10 @@ struct DrawingSettingsView: View {
                         HStack {
                             Text("⌃⌥⌘ drag").bold().frame(width: 80, alignment: .leading)
                             Text("Draw an arrow (any time)")
+                        }
+                        HStack {
+                            Text("⌃Z").bold().frame(width: 80, alignment: .leading)
+                            Text("Undo Last Drawing")
                         }
                         HStack {
                             Text("⌃X").bold().frame(width: 80, alignment: .leading)

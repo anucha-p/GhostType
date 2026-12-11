@@ -10,8 +10,9 @@ Inspired by tools like KeyCastr and Mouseposé, GhostType is built natively with
 
 ## ✨ Features
 
-- **Real-time Keystroke Display:** Shows the keys you type in a sleek, customizable on-screen overlay.
-- **Mouse Click Visualization:** Highlights mouse clicks so your audience never misses an interaction.
+- **Real-time Keystroke Display:** Shows the keys you type in a sleek, customizable on-screen overlay, on the display you're working on.
+- **Mouse Click Visualization:** A cursor highlight plus a ripple on every click (contrasting color for right clicks, double ring for double clicks).
+- **Screen Drawing:** Draw rectangles and arrows over anything on screen, undo the last one, or clear them all.
 - **Native macOS Performance:** Written purely in Swift, utilizing native macOS APIs for a fast, resource-efficient experience.
 - **Customizable Appearance:** Tweak the display settings to match your personal style or presentation needs.
 
@@ -41,6 +42,7 @@ To install GhostType, simply download the pre-built binary:
 | ⌃ + drag | Draw the selected shape (in drawing mode; `1` = rectangle, `2` = arrow) |
 | ⌃⌘ + drag | Draw a rectangle (any time) |
 | ⌃⌥⌘ + drag | Draw an arrow (any time) |
+| ⌃Z | Undo last drawing (only while drawing mode is on or drawings are visible) |
 | ⌃X | Clear drawings (only while drawing mode is on or drawings are visible) |
 | Esc | Exit drawing mode |
 

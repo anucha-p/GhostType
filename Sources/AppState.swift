@@ -42,6 +42,17 @@ enum HighlightColorChoice: Int, CaseIterable {
         }
     }
     
+    /// Contrasting color, used for right-click ripples.
+    var contrastColor: Color {
+        switch self {
+        case .yellow: return .purple
+        case .red: return .blue
+        case .blue: return .orange
+        case .green: return .pink
+        case .purple: return .yellow
+        }
+    }
+    
     var title: String {
         switch self {
         case .yellow: return "Yellow"
@@ -72,6 +83,16 @@ class AppState: ObservableObject {
         didSet { UserDefaults.standard.set(highlightColorIndex, forKey: "highlightColorIndex") }
     }
     
+    /// Show the keystroke overlay on the display under the cursor (otherwise the main display).
+    @Published var overlayFollowsCursor: Bool = UserDefaults.standard.object(forKey: "overlayFollowsCursor") == nil ? true : UserDefaults.standard.bool(forKey: "overlayFollowsCursor") {
+        didSet { UserDefaults.standard.set(overlayFollowsCursor, forKey: "overlayFollowsCursor") }
+    }
+    
+    /// Show an expanding ring where you click (only while the mouse highlight is on).
+    @Published var showClickRipples: Bool = UserDefaults.standard.object(forKey: "showClickRipples") == nil ? true : UserDefaults.standard.bool(forKey: "showClickRipples") {
+        didSet { UserDefaults.standard.set(showClickRipples, forKey: "showClickRipples") }
+    }
+    
     @Published var isKeyCastingEnabled: Bool = UserDefaults.standard.object(forKey: "isKeyCastingEnabled") == nil ? true : UserDefaults.standard.bool(forKey: "isKeyCastingEnabled") {
         didSet { UserDefaults.standard.set(isKeyCastingEnabled, forKey: "isKeyCastingEnabled") }
     }
@@ -92,6 +113,36 @@ class AppState: ObservableObject {
     
     @Published var drawings: [Drawing] = []
     @Published var currentDrawing: Drawing?
+    
+    func undoLastDrawing() {
+        if !drawings.isEmpty {
+            drawings.removeLast()
+        }
+    }
+    
+    // --- Click Ripples ---
+    struct ClickRipple: Identifiable, Equatable {
+        let id = UUID()
+        let point: CGPoint   // screen coordinates (bottom-left origin)
+        let color: Color
+        let isDouble: Bool
+    }
+    
+    static let rippleDuration: TimeInterval = 0.5
+    @Published var clickRipples: [ClickRipple] = []
+    
+    func addRipple(at point: CGPoint, color: Color, isDouble: Bool) {
+        DispatchQueue.main.async {
+            let ripple = ClickRipple(point: point, color: color, isDouble: isDouble)
+            self.clickRipples.append(ripple)
+            if self.clickRipples.count > 10 {
+                self.clickRipples.removeFirst()
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + AppState.rippleDuration + 0.1) {
+                self.clickRipples.removeAll { $0.id == ripple.id }
+            }
+        }
+    }
     
     // --- Shortcut Settings ---
     // Drawing shortcuts are modifier + drag (no key): hold the modifiers and drag with the mouse.

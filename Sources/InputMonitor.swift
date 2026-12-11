@@ -141,8 +141,11 @@ class InputMonitor {
                 )
                 isDrawingGesture = true
                 return true
-            } else if appState.isKeyCastingEnabled {
-                appState.addKeys("🖱 Left Click")
+            } else {
+                if appState.isKeyCastingEnabled {
+                    appState.addKeys("🖱 Left Click")
+                }
+                showRipple(at: mouseLoc, isRight: false, clickCount: event.clickCount)
             }
         case .leftMouseDragged:
             if isDrawingGesture {
@@ -171,11 +174,20 @@ class InputMonitor {
             if appState.isKeyCastingEnabled {
                 appState.addKeys("🖱 Right Click")
             }
+            showRipple(at: mouseLoc, isRight: true, clickCount: event.clickCount)
             isTypingWord = false
         default:
             break
         }
         return false
+    }
+    
+    private func showRipple(at point: CGPoint, isRight: Bool, clickCount: Int) {
+        guard appState.showMouseHighlight && appState.showClickRipples else { return }
+        let choice = HighlightColorChoice(rawValue: appState.highlightColorIndex) ?? .yellow
+        appState.addRipple(at: point,
+                           color: isRight ? choice.contrastColor : choice.color,
+                           isDouble: clickCount >= 2)
     }
     
     private func getModifierString(flags: NSEvent.ModifierFlags) -> String {
@@ -274,6 +286,13 @@ class InputMonitor {
             && (appState.isDrawingModeActive || !appState.drawings.isEmpty) {
             appState.drawings.removeAll()
             appState.currentDrawing = nil
+            return true
+        }
+        
+        // --- Undo Last Drawing (Control + Z), same rule as ⌃X ---
+        if pressedMods == .control && event.keyCode == 6 // 6 is 'Z'
+            && (appState.isDrawingModeActive || !appState.drawings.isEmpty) {
+            appState.undoLastDrawing()
             return true
         }
         

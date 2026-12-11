@@ -188,6 +188,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         
         menu.addItem(NSMenuItem.separator())
         
+        menu.addItem(item("Undo Last Drawing", #selector(undoDrawing), key: "z", mods: [.control]))
         menu.addItem(item("Clear All Drawings", #selector(clearDrawings), key: "x", mods: [.control]))
         
         menu.addItem(NSMenuItem.separator())
@@ -283,6 +284,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     
     @objc func toggleDrawingMode() {
         appState.isDrawingModeActive.toggle()
+    }
+    
+    @objc func undoDrawing() {
+        appState.undoLastDrawing()
     }
     
     @objc func clearDrawings() {

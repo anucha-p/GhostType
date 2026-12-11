@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import Combine
 
 class KeystrokeOverlayWindow: NSWindow {
     override init(contentRect: NSRect, styleMask style: NSWindow.StyleMask, backing backingStore: NSWindow.BackingStoreType, defer flag: Bool) {
@@ -60,6 +61,7 @@ struct OverlayView: View {
 class KeystrokeWindowController {
     let window: KeystrokeOverlayWindow
     let appState: AppState
+    private var cancellables = Set<AnyCancellable>()
     
     init(appState: AppState) {
         self.appState = appState
@@ -70,11 +72,36 @@ class KeystrokeWindowController {
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             self?.updatePosition()
         }
+        
+        // Re-check the target display whenever a key is shown, and when the setting changes.
+        // (receive(on:) runs after the property is set, so updatePosition reads the new value.)
+        appState.$keyHistories
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.updatePosition() }
+            .store(in: &cancellables)
+        appState.$overlayFollowsCursor
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.updatePosition() }
+            .store(in: &cancellables)
+        
         updatePosition()
     }
     
     func updatePosition() {
-        guard let screen = NSScreen.main else { return }
-        window.setFrame(screen.visibleFrame, display: true)
+        guard let screen = targetScreen() else { return }
+        if window.frame != screen.visibleFrame {
+            window.setFrame(screen.visibleFrame, display: true)
+        }
+    }
+    
+    /// The display under the cursor if `overlayFollowsCursor` is on, otherwise the main display.
+    private func targetScreen() -> NSScreen? {
+        if appState.overlayFollowsCursor {
+            let loc = NSEvent.mouseLocation
+            if let screen = NSScreen.screens.first(where: { NSMouseInRect(loc, $0.frame, false) }) {
+                return screen
+            }
+        }
+        return NSScreen.main ?? NSScreen.screens.first
     }
 }
