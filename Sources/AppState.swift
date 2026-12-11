@@ -148,19 +148,31 @@ class AppState: ObservableObject {
         }
     }
     
+    private let keyDisplayDuration: TimeInterval = 2.5
+    private var removalWorkItems: [UUID: DispatchWorkItem] = [:]
+    
+    /// (Re)starts the expiry timer for an entry. Called on creation and on every
+    /// update, so a word being typed stays visible until typing pauses.
+    private func scheduleRemoval(for id: UUID) {
+        removalWorkItems[id]?.cancel()
+        let item = DispatchWorkItem { [weak self] in
+            guard let self = self else { return }
+            self.removalWorkItems[id] = nil
+            self.keyHistories.removeAll { $0.id == id }
+        }
+        removalWorkItems[id] = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + keyDisplayDuration, execute: item)
+    }
+    
     func addKeys(_ keys: String) {
         DispatchQueue.main.async {
             let history = KeyHistory(keys: keys)
             self.keyHistories.append(history)
             if self.keyHistories.count > 4 {
-                self.keyHistories.removeFirst()
+                let removed = self.keyHistories.removeFirst()
+                self.removalWorkItems.removeValue(forKey: removed.id)?.cancel()
             }
-            let id = history.id
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
-                if let index = self.keyHistories.firstIndex(where: { $0.id == id }) {
-                    self.keyHistories.remove(at: index)
-                }
-            }
+            self.scheduleRemoval(for: history.id)
         }
     }
     
@@ -169,6 +181,7 @@ class AppState: ObservableObject {
             if var last = self.keyHistories.last {
                 last.keys += char
                 self.keyHistories[self.keyHistories.count - 1] = last
+                self.scheduleRemoval(for: last.id)
             } else {
                 self.addKeys(char)
             }
@@ -180,6 +193,7 @@ class AppState: ObservableObject {
             if var last = self.keyHistories.last {
                 last.keys = text
                 self.keyHistories[self.keyHistories.count - 1] = last
+                self.scheduleRemoval(for: last.id)
             } else {
                 self.addKeys(text)
             }

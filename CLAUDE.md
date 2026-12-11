@@ -37,7 +37,8 @@ GhostType is a native macOS menu bar app (LSUIElement=true) that uses global eve
 - Callback function `eventTapCallback` bridges to Swift via `UnsafeMutableRawPointer`
 - Handles typing detection: groups rapid keystrokes (<1s apart) into single words
 - Drawing mode: checks if modifier keys match `rectShortcutModifiers` or `arrowShortcutModifiers`
-- Hardcoded shortcut: Cmd+Shift+X clears all drawings
+- Ctrl+X clears all drawings (only intercepted while drawing mode is on or drawings are visible)
+- Keystrokes are not displayed while secure input (password fields) is active
 
 **Window Controllers (three overlay windows)**
 1. `KeystrokeWindowController` (OverlayWindow.swift) - Displays key history in corner

@@ -1,10 +1,18 @@
 import AppKit
 import Foundation
 import CoreGraphics
+import Carbon // IsSecureEventInputEnabled
 
 func eventTapCallback(proxy: CGEventTapProxy, type: CGEventType, event: CGEvent, refcon: UnsafeMutableRawPointer?) -> Unmanaged<CGEvent>? {
     guard let refcon = refcon else { return Unmanaged.passUnretained(event) }
     let monitor = Unmanaged<InputMonitor>.fromOpaque(refcon).takeUnretainedValue()
+    
+    // macOS disables the tap if a callback is too slow or the user interrupts it.
+    // Re-enable it, otherwise the app silently stops receiving events.
+    if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+        monitor.reenableTap()
+        return Unmanaged.passUnretained(event)
+    }
     
     if let nsEvent = NSEvent(cgEvent: event) {
         if monitor.handleEvent(nsEvent) {
@@ -64,6 +72,12 @@ class InputMonitor {
         }
         
         mouseWindowController.updatePosition(to: NSEvent.mouseLocation)
+    }
+    
+    func reenableTap() {
+        if let eventTap = eventTap {
+            CGEvent.tapEnable(tap: eventTap, enable: true)
+        }
     }
     
     func stop() {
@@ -235,12 +249,23 @@ class InputMonitor {
         }
 
         // --- Special Case: Clear Drawings (Control + X) ---
-        if event.modifierFlags.contains([.control]) && !event.modifierFlags.contains(.command) && event.keyCode == 7 { // 7 is 'X'
+        // Only intercept while drawing mode is on or drawings are on screen, so ⌃X
+        // keeps working in other apps (terminal, nano, emacs, ...).
+        let pressedMods = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        if pressedMods == .control && event.keyCode == 7 // 7 is 'X'
+            && (appState.isDrawingModeActive || !appState.drawings.isEmpty) {
             appState.drawings.removeAll()
+            appState.currentDrawing = nil
             return true
         }
         
         if !appState.isKeyCastingEnabled { return false }
+        
+        // Never display keys typed into password fields or other secure input.
+        if IsSecureEventInputEnabled() {
+            isTypingWord = false
+            return false
+        }
         
         let hasCmd = currentModifiers.contains(.command)
         let hasCtrl = currentModifiers.contains(.control)
