@@ -34,6 +34,9 @@ class InputMonitor {
     private var lastStrokeTime = Date()
     private var isTypingWord = false
     private var lastFlagsString = ""
+    /// True between the mouse-down that starts a drawing and its mouse-up.
+    /// Those mouse events are swallowed so they don't click the app underneath.
+    private var isDrawingGesture = false
     
     init(appState: AppState, mouseWindowController: MouseWindowController) {
         self.appState = appState
@@ -91,8 +94,7 @@ class InputMonitor {
     func handleEvent(_ event: NSEvent) -> Bool {
         switch event.type {
         case .leftMouseDown, .rightMouseDown, .otherMouseDown, .leftMouseUp, .rightMouseUp, .otherMouseUp, .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged:
-            handleMouse(event)
-            return false
+            return handleMouse(event)
         case .keyDown, .flagsChanged:
             return handleKey(event)
         default:
@@ -100,7 +102,8 @@ class InputMonitor {
         }
     }
     
-    private func handleMouse(_ event: NSEvent) {
+    /// Returns true when the event should be suppressed (it belongs to a drawing gesture).
+    private func handleMouse(_ event: NSEvent) -> Bool {
         let mouseLoc = NSEvent.mouseLocation
         mouseWindowController.updatePosition(to: mouseLoc)
         
@@ -117,37 +120,52 @@ class InputMonitor {
         switch event.type {
         case .leftMouseDown:
             appState.isMouseDown = true
+            isTypingWord = false
             
+            let color = (HighlightColorChoice(rawValue: appState.highlightColorIndex) ?? .yellow).color
             if isDrawingMode && isHoldingCtrl {
                 appState.currentDrawing = AppState.Drawing(
                     type: appState.selectedDrawingType,
                     startPoint: mouseLoc,
                     endPoint: mouseLoc,
-                    color: (HighlightColorChoice(rawValue: appState.highlightColorIndex) ?? .yellow).color
+                    color: color
                 )
+                isDrawingGesture = true
+                return true
             } else if isDrawingRectShortcut || isDrawingArrowShortcut {
                 appState.currentDrawing = AppState.Drawing(
                     type: isDrawingRectShortcut ? .rectangle : .arrow,
                     startPoint: mouseLoc,
                     endPoint: mouseLoc,
-                    color: (HighlightColorChoice(rawValue: appState.highlightColorIndex) ?? .yellow).color
+                    color: color
                 )
-            } else {
-                if appState.isKeyCastingEnabled {
-                    appState.addKeys("🖱 Left Click")
-                }
+                isDrawingGesture = true
+                return true
+            } else if appState.isKeyCastingEnabled {
+                appState.addKeys("🖱 Left Click")
             }
-            isTypingWord = false
         case .leftMouseDragged:
-            if var current = appState.currentDrawing {
-                current.endPoint = mouseLoc
-                appState.currentDrawing = current
+            if isDrawingGesture {
+                if var current = appState.currentDrawing {
+                    current.endPoint = mouseLoc
+                    appState.currentDrawing = current
+                }
+                return true
             }
         case .leftMouseUp:
             appState.isMouseDown = false
-            if let current = appState.currentDrawing {
-                appState.drawings.append(current)
+            if isDrawingGesture {
+                isDrawingGesture = false
+                if var current = appState.currentDrawing {
+                    current.endPoint = mouseLoc
+                    // Ignore clicks without a real drag (they'd leave an invisible shape)
+                    if hypot(current.endPoint.x - current.startPoint.x,
+                             current.endPoint.y - current.startPoint.y) >= 4 {
+                        appState.drawings.append(current)
+                    }
+                }
                 appState.currentDrawing = nil
+                return true
             }
         case .rightMouseDown:
             if appState.isKeyCastingEnabled {
@@ -157,6 +175,7 @@ class InputMonitor {
         default:
             break
         }
+        return false
     }
     
     private func getModifierString(flags: NSEvent.ModifierFlags) -> String {
@@ -208,12 +227,11 @@ class InputMonitor {
         
         guard event.type == .keyDown else { return false }
         
-        // --- Special Case: Toggle Drawing Mode (Cmd + Ctrl + D) ---
-        let isCmdPressed = event.modifierFlags.contains(.command)
-        let isCtrlPressed = event.modifierFlags.contains(.control)
+        // --- Global toggles (default ⌃⌘ + P / K / M / /) ---
+        // Require an exact modifier match so e.g. ⌃⌘⇧K is left to other apps.
+        let pressedMods = event.modifierFlags.intersection([.command, .control, .option, .shift])
         
-        if isCmdPressed && isCtrlPressed {
-            // Diagnostic: print("Key: \(event.keyCode)")
+        if pressedMods.rawValue == UInt(appState.toggleShortcutModifiers) {
             if event.keyCode == appState.toggleDrawingShortcutKey {
                 appState.isDrawingModeActive.toggle()
                 return true
@@ -226,7 +244,7 @@ class InputMonitor {
                 appState.showMouseHighlight.toggle()
                 return true
             }
-            if event.keyCode == appState.toggleAllShortcutKey || event.keyCode == 42 { // / or \
+            if event.keyCode == appState.toggleAllShortcutKey {
                 appState.toggleAllModes()
                 return true
             }
@@ -251,7 +269,6 @@ class InputMonitor {
         // --- Special Case: Clear Drawings (Control + X) ---
         // Only intercept while drawing mode is on or drawings are on screen, so ⌃X
         // keeps working in other apps (terminal, nano, emacs, ...).
-        let pressedMods = event.modifierFlags.intersection([.command, .control, .option, .shift])
         if pressedMods == .control && event.keyCode == 7 // 7 is 'X'
             && (appState.isDrawingModeActive || !appState.drawings.isEmpty) {
             appState.drawings.removeAll()

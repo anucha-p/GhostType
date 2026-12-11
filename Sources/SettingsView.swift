@@ -124,19 +124,31 @@ struct DrawingSettingsView: View {
                     
                     Group {
                         HStack {
-                            Text("⌃⌘D").bold().frame(width: 50, alignment: .leading)
+                            Text("⌃⌘P").bold().frame(width: 80, alignment: .leading)
                             Text("Toggle Drawing Mode")
                         }
                         HStack {
-                            Text("⌃X").bold().frame(width: 50, alignment: .leading)
+                            Text("⌃ drag").bold().frame(width: 80, alignment: .leading)
+                            Text("Draw selected shape (in Drawing Mode)")
+                        }
+                        HStack {
+                            Text("⌃⌘ drag").bold().frame(width: 80, alignment: .leading)
+                            Text("Draw a rectangle (any time)")
+                        }
+                        HStack {
+                            Text("⌃⌥⌘ drag").bold().frame(width: 80, alignment: .leading)
+                            Text("Draw an arrow (any time)")
+                        }
+                        HStack {
+                            Text("⌃X").bold().frame(width: 80, alignment: .leading)
                             Text("Clear All Drawings")
                         }
                         HStack {
-                            Text("1, 2").bold().frame(width: 50, alignment: .leading)
+                            Text("1, 2").bold().frame(width: 80, alignment: .leading)
                             Text("Select Rectangle / Arrow")
                         }
                         HStack {
-                            Text("Esc").bold().frame(width: 50, alignment: .leading)
+                            Text("Esc").bold().frame(width: 80, alignment: .leading)
                             Text("Exit Drawing Mode")
                         }
                     }

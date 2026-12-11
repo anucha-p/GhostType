@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import Combine
 
 class MouseHighlightWindow: NSWindow {
     override init(contentRect: NSRect, styleMask style: NSWindow.StyleMask, backing backingStore: NSWindow.BackingStoreType, defer flag: Bool) {
@@ -40,6 +41,7 @@ struct MouseHighlightView: View {
 class MouseWindowController {
     let window: MouseHighlightWindow
     let appState: AppState
+    private var cancellable: AnyCancellable?
     
     init(appState: AppState) {
         self.appState = appState
@@ -48,14 +50,16 @@ class MouseWindowController {
         window.contentView = NSHostingView(rootView: MouseHighlightView(appState: appState))
         window.makeKeyAndOrderFront(nil)
         
-        updateVisibility()
+        // Follow the setting however it changes (menu, settings window, ⌃⌘M, pause-all)
+        cancellable = appState.$showMouseHighlight
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] show in
+                self?.window.alphaValue = show ? 1.0 : 0.0
+            }
     }
     
     func updatePosition(to loc: NSPoint) {
         window.setFrameOrigin(NSPoint(x: loc.x - 75, y: loc.y - 75))
     }
     
-    func updateVisibility() {
-        window.alphaValue = appState.showMouseHighlight ? 1.0 : 0.0
-    }
 }

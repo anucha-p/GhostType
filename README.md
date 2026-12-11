@@ -24,7 +24,25 @@ To install GhostType, simply download the pre-built binary:
 3. Unzip the file and drag the `GhostType.app` into your `Applications` folder.
 4. Launch the application.
 
-> **Note on Permissions:** GhostType requires **Accessibility** and **Input Monitoring** permissions in macOS to capture and display your keystrokes and mouse clicks globally. macOS will prompt you to grant these permissions upon first launch.
+> **Note on Permissions:** GhostType requires **Accessibility** permission (System Settings → Privacy & Security → Accessibility) to capture and display your keystrokes and mouse clicks globally. GhostType shows a prompt with a shortcut to that setting on first launch, and starts automatically once access is granted.
+>
+> **First launch:** release builds aren't notarized by Apple, so macOS may refuse to open the app the first time. Right-click `GhostType.app` → **Open**, or run `xattr -dr com.apple.quarantine /Applications/GhostType.app`.
+>
+> **Privacy:** keystrokes typed into password fields (secure input) are never displayed.
+
+## ⌨️ Shortcuts
+
+| Shortcut | Action |
+| --- | --- |
+| ⌃⌘K | Toggle keystroke display |
+| ⌃⌘M | Toggle mouse highlight |
+| ⌃⌘P | Toggle drawing mode |
+| ⌃⌘/ | Pause / resume all modes |
+| ⌃ + drag | Draw the selected shape (in drawing mode; `1` = rectangle, `2` = arrow) |
+| ⌃⌘ + drag | Draw a rectangle (any time) |
+| ⌃⌥⌘ + drag | Draw an arrow (any time) |
+| ⌃X | Clear drawings (only while drawing mode is on or drawings are visible) |
+| Esc | Exit drawing mode |
 
 ## 🛠️ Building from Source
 
@@ -45,6 +63,11 @@ If you prefer to build the app from source yourself, you can do so easily using 
    ./build.sh
    ```
 3. The compiled app and a distributable ZIP file will be placed in the `build/` directory.
+
+The build produces a universal binary (Apple Silicon + Intel), ad-hoc signed by default. Options:
+
+- `ARCHS=arm64 ./build.sh` builds for one architecture only (faster).
+- `SIGN_IDENTITY="Apple Development: Your Name (TEAMID)" ./build.sh` signs with your certificate. With ad-hoc signing macOS treats every rebuild as a new app, so you have to grant Accessibility permission again after each build; a stable certificate avoids that. List your identities with `security find-identity -v -p codesigning`.
 
 ## 🤝 Contributing
 

@@ -13,8 +13,9 @@ The build script:
 1. Cleans the `build/` directory
 2. Creates the app bundle structure
 3. Copies `Info.plist.template` to `build/GhostType.app/Contents/Info.plist`
-4. Compiles all Swift files from `Sources/` directory using `swiftc` with `-parse-as-library`
-5. Creates a distributable ZIP file for GitHub releases
+4. Compiles all Swift files from `Sources/` with `swiftc -parse-as-library -O`, once per architecture in `ARCHS` (default `arm64 x86_64`), and merges them with `lipo` into a universal binary
+5. Code-signs the bundle with `SIGN_IDENTITY` (default `-`, ad-hoc)
+6. Creates a distributable ZIP file for GitHub releases with `ditto`
 
 The app requires macOS 12.0+ (`LSMinimumSystemVersion` in Info.plist).
 
@@ -36,7 +37,9 @@ GhostType is a native macOS menu bar app (LSUIElement=true) that uses global eve
 - Uses `CGEvent.tapCreate()` to capture global keyboard/mouse events
 - Callback function `eventTapCallback` bridges to Swift via `UnsafeMutableRawPointer`
 - Handles typing detection: groups rapid keystrokes (<1s apart) into single words
-- Drawing mode: checks if modifier keys match `rectShortcutModifiers` or `arrowShortcutModifiers`
+- Drawing: in drawing mode ⌃+drag draws the selected shape; at any time, modifiers matching `rectShortcutModifiers` (⌃⌘) or `arrowShortcutModifiers` (⌃⌥⌘) + drag draw a rectangle/arrow. Mouse events of a drawing gesture are suppressed so they don't reach the app underneath
+- Global toggles: `toggleShortcutModifiers` (⌃⌘, exact match) + P (drawing), K (key casting), M (mouse highlight), / (pause all)
+- Re-enables the event tap if macOS disables it (`tapDisabledByTimeout` / `tapDisabledByUserInput`)
 - Ctrl+X clears all drawings (only intercepted while drawing mode is on or drawings are visible)
 - Keystrokes are not displayed while secure input (password fields) is active
 
@@ -53,12 +56,12 @@ All windows:
 
 **App Entry (GhostTypeApp.swift)**
 - `GhostTypeApp` struct with `@NSApplicationDelegateAdaptor`
-- `AppDelegate` manages window controllers, input monitor, and status bar menu
+- `AppDelegate` manages window controllers, input monitor, and status bar menu (built once; item states refreshed in `menuNeedsUpdate`)
 - Checks and prompts for Accessibility permissions on launch using `AXIsProcessTrustedWithOptions`
 
 **Settings (SettingsView.swift)**
 - SwiftUI form with sections for keystroke, drawing shortcuts, and app behavior
-- `ShortcutConfigView` provides UI for customizing modifier keys (⌘⌥⌃⇧) + key code
+- Tabs: General, Mouse, Drawing. Shortcuts are listed but not yet customizable in the UI
 
 ### Data Flow
 

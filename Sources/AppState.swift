@@ -94,21 +94,17 @@ class AppState: ObservableObject {
     @Published var currentDrawing: Drawing?
     
     // --- Shortcut Settings ---
-    @Published var rectShortcutKey: Int = UserDefaults.standard.object(forKey: "rectShortcutKey") == nil ? 15 : UserDefaults.standard.integer(forKey: "rectShortcutKey") { // 15 is 'R'
-        didSet { UserDefaults.standard.set(rectShortcutKey, forKey: "rectShortcutKey") }
-    }
+    // Drawing shortcuts are modifier + drag (no key): hold the modifiers and drag with the mouse.
     @Published var rectShortcutModifiers: UInt = UserDefaults.standard.object(forKey: "rectShortcutModifiers") == nil ? UInt(NSEvent.ModifierFlags([.command, .control]).rawValue) : UInt(UserDefaults.standard.integer(forKey: "rectShortcutModifiers")) {
         didSet { UserDefaults.standard.set(Int(rectShortcutModifiers), forKey: "rectShortcutModifiers") }
     }
     
-    @Published var arrowShortcutKey: Int = UserDefaults.standard.object(forKey: "arrowShortcutKey") == nil ? 0 : UserDefaults.standard.integer(forKey: "arrowShortcutKey") { // 0 is 'A'
-        didSet { UserDefaults.standard.set(arrowShortcutKey, forKey: "arrowShortcutKey") }
-    }
     @Published var arrowShortcutModifiers: UInt = UserDefaults.standard.object(forKey: "arrowShortcutModifiers") == nil ? UInt(NSEvent.ModifierFlags([.command, .control, .option]).rawValue) : UInt(UserDefaults.standard.integer(forKey: "arrowShortcutModifiers")) {
         didSet { UserDefaults.standard.set(Int(arrowShortcutModifiers), forKey: "arrowShortcutModifiers") }
     }
     
-    @Published var toggleDrawingShortcutKey: Int = 2 // 'D'
+    // Global toggles: toggleShortcutModifiers + key. (⌃⌘D is avoided: it's macOS "Look Up".)
+    @Published var toggleDrawingShortcutKey: Int = 35 // 'P' (pen)
     @Published var toggleKeycastingShortcutKey: Int = 40 // 'K'
     @Published var toggleMouseShortcutKey: Int = 46 // 'M'
     @Published var toggleAllShortcutKey: Int = 44 // '/'
