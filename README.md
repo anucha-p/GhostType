@@ -10,9 +10,11 @@ Inspired by tools like KeyCastr and Mouseposé, GhostType is built natively with
 
 ## ✨ Features
 
-- **Real-time Keystroke Display:** Shows the keys you type in a sleek, customizable on-screen overlay, on the display you're working on.
+- **Real-time Keystroke Display:** Shows the keys you type in a sleek, customizable on-screen overlay, on the display you're working on. Repeats collapse into `⌘Z ×3`; choose how long keys stay and how many lines show, or switch to *Shortcuts Only* to hide plain typing.
 - **Mouse Click Visualization:** A cursor highlight plus a ripple on every click (contrasting color for right clicks, double ring for double clicks).
-- **Screen Drawing:** Draw rectangles and arrows over anything on screen, undo the last one, or clear them all.
+- **Spotlight:** Dim the whole screen except a circle around the cursor (adjustable dimming and size).
+- **Screen Drawing:** Draw rectangles and arrows over anything on screen, undo the last one, or clear them all. Draw a single shape any time with ⌃⌘R / ⌃⌘A, without entering drawing mode.
+- **Custom Shortcuts:** Change every global shortcut in Settings → Shortcuts.
 - **Native macOS Performance:** Written purely in Swift, utilizing native macOS APIs for a fast, resource-efficient experience.
 - **Customizable Appearance:** Tweak the display settings to match your personal style or presentation needs.
 
@@ -33,12 +35,17 @@ To install GhostType, simply download the pre-built binary:
 
 ## ⌨️ Shortcuts
 
+Defaults; everything except the drag gestures and drawing-mode keys can be changed in **Settings → Shortcuts**.
+
 | Shortcut | Action |
 | --- | --- |
 | ⌃⌘K | Toggle keystroke display |
 | ⌃⌘M | Toggle mouse highlight |
+| ⌃⌘L | Toggle spotlight |
 | ⌃⌘P | Toggle drawing mode |
 | ⌃⌘/ | Pause / resume all modes |
+| ⌃⌘R, then drag | Draw one rectangle (any time; Esc cancels) |
+| ⌃⌘A, then drag | Draw one arrow (any time; Esc cancels) |
 | ⌃ + drag | Draw the selected shape (in drawing mode; `1` = rectangle, `2` = arrow) |
 | ⌃⌘ + drag | Draw a rectangle (any time) |
 | ⌃⌥⌘ + drag | Draw an arrow (any time) |

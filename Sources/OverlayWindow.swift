@@ -32,7 +32,7 @@ struct OverlayView: View {
             }
             
             ForEach(appState.keyHistories) { history in
-                Text(history.keys)
+                Text(history.displayText)
                     .font(.system(size: appState.fontSize, weight: .semibold, design: .rounded))
                     .foregroundColor(.white)
                     .padding(.horizontal, 24)

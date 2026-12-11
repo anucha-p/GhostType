@@ -10,6 +10,9 @@ class DrawingOverlayWindow: NSWindow {
         self.ignoresMouseEvents = true
         self.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
         self.hasShadow = false
+        // These windows are closed and replaced when displays change; ARC owns them,
+        // so AppKit must not also release them on close.
+        self.isReleasedWhenClosed = false
     }
     
     override var canBecomeKey: Bool { return false }
@@ -86,8 +89,8 @@ struct DrawingView: View {
                                 MiniHintItem(label: "1", desc: "Rect", isActive: appState.selectedDrawingType == .rectangle)
                                 MiniHintItem(label: "2", desc: "Arrow", isActive: appState.selectedDrawingType == .arrow)
                                 MiniHintItem(label: "⌃", desc: "Draw", isActive: appState.isMouseDown)
-                                MiniHintItem(label: "⌃Z", desc: "Undo", isActive: false)
-                                MiniHintItem(label: "⌃X", desc: "Clear", isActive: false)
+                                MiniHintItem(label: appState.shortcut(for: .undoDrawing).display, desc: "Undo", isActive: false)
+                                MiniHintItem(label: appState.shortcut(for: .clearDrawings).display, desc: "Clear", isActive: false)
                                 MiniHintItem(label: "Esc", desc: "Exit", isActive: false)
                             }
                         }
@@ -104,9 +107,30 @@ struct DrawingView: View {
                 .padding(30)
                 .transition(.opacity.combined(with: .scale))
             }
+            
+            // --- "Draw once" hint (after ⌃⌘R / ⌃⌘A) ---
+            if let armed = appState.armedDrawingType {
+                VStack {
+                    HStack(spacing: 8) {
+                        Image(systemName: armed == .rectangle ? "rectangle" : "arrow.up.right")
+                        Text("Drag to draw \(armed == .rectangle ? "a rectangle" : "an arrow") · Esc to cancel")
+                            .fontWeight(.semibold)
+                    }
+                    .font(.system(size: 14))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .background(VisualEffectView(material: .hudWindow, blendingMode: .withinWindow).cornerRadius(10))
+                    .shadow(radius: 10)
+                    Spacer()
+                }
+                .padding(.top, 40)
+                .transition(.opacity)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .animation(.spring(), value: appState.isDrawingModeActive)
+        .animation(.easeInOut(duration: 0.15), value: appState.armedDrawingType)
     }
 
     @ViewBuilder

@@ -18,6 +18,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     var keystrokeWindowController: KeystrokeWindowController!
     var mouseWindowController: MouseWindowController!
     var drawingWindowController: DrawingWindowController!
+    var spotlightWindowController: SpotlightWindowController!
     var inputMonitor: InputMonitor!
     var statusItem: NSStatusItem!
     
@@ -104,6 +105,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     func setupApp() {
         if inputMonitor != nil { return } // Already setup
         
+        spotlightWindowController = SpotlightWindowController(appState: appState)
         keystrokeWindowController = KeystrokeWindowController(appState: appState)
         mouseWindowController = MouseWindowController(appState: appState)
         drawingWindowController = DrawingWindowController(appState: appState)
@@ -127,6 +129,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private var castingItem: NSMenuItem?
     private var highlightItem: NSMenuItem?
     private var drawingItem: NSMenuItem?
+    private var spotlightItem: NSMenuItem?
+    private var rectOnceItem: NSMenuItem?
+    private var arrowOnceItem: NSMenuItem?
+    private var undoItem: NSMenuItem?
+    private var clearItem: NSMenuItem?
     private var cornerItems: [NSMenuItem] = []
     private var colorItems: [NSMenuItem] = []
     private var dockItem: NSMenuItem?
@@ -182,14 +189,31 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(highlight)
         highlightItem = highlight
         
+        let spotlight = item("Spotlight", #selector(toggleSpotlight))
+        menu.addItem(spotlight)
+        spotlightItem = spotlight
+        
         let drawing = item("Enable Drawing Mode", #selector(toggleDrawingMode), key: "p", mods: [.command, .control])
         menu.addItem(drawing)
         drawingItem = drawing
         
         menu.addItem(NSMenuItem.separator())
         
-        menu.addItem(item("Undo Last Drawing", #selector(undoDrawing), key: "z", mods: [.control]))
-        menu.addItem(item("Clear All Drawings", #selector(clearDrawings), key: "x", mods: [.control]))
+        let rectOnce = item("Draw One Rectangle", #selector(drawRectangleOnce))
+        menu.addItem(rectOnce)
+        rectOnceItem = rectOnce
+        
+        let arrowOnce = item("Draw One Arrow", #selector(drawArrowOnce))
+        menu.addItem(arrowOnce)
+        arrowOnceItem = arrowOnce
+        
+        let undo = item("Undo Last Drawing", #selector(undoDrawing), key: "z", mods: [.control])
+        menu.addItem(undo)
+        undoItem = undo
+        
+        let clear = item("Clear All Drawings", #selector(clearDrawings), key: "x", mods: [.control])
+        menu.addItem(clear)
+        clearItem = clear
         
         menu.addItem(NSMenuItem.separator())
         
@@ -243,14 +267,41 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
     
     func refreshMenuState() {
-        let anyActive = appState.isKeyCastingEnabled || appState.showMouseHighlight || appState.isDrawingModeActive
+        let anyActive = appState.isAnyModeActive
         pauseAllItem?.title = anyActive ? "Pause All Modes" : "Resume All Modes"
+        spotlightItem?.state = appState.isSpotlightActive ? .on : .off
+        rectOnceItem?.state = appState.armedDrawingType == .rectangle ? .on : .off
+        arrowOnceItem?.state = appState.armedDrawingType == .arrow ? .on : .off
+        
+        // Show the configured shortcuts next to the menu items
+        applyShortcut(.pauseAll, to: pauseAllItem)
+        applyShortcut(.toggleKeyCasting, to: castingItem)
+        applyShortcut(.toggleMouseHighlight, to: highlightItem)
+        applyShortcut(.toggleSpotlight, to: spotlightItem)
+        applyShortcut(.toggleDrawingMode, to: drawingItem)
+        applyShortcut(.drawRectangleOnce, to: rectOnceItem)
+        applyShortcut(.drawArrowOnce, to: arrowOnceItem)
+        applyShortcut(.undoDrawing, to: undoItem)
+        applyShortcut(.clearDrawings, to: clearItem)
         castingItem?.state = appState.isKeyCastingEnabled ? .on : .off
         highlightItem?.state = appState.showMouseHighlight ? .on : .off
         drawingItem?.state = appState.isDrawingModeActive ? .on : .off
         for it in cornerItems { it.state = (it.tag == appState.overlayCorner) ? .on : .off }
         for it in colorItems { it.state = (it.tag == appState.highlightColorIndex) ? .on : .off }
         dockItem?.state = (NSApp.activationPolicy() == .regular) ? .on : .off
+    }
+    
+    private func applyShortcut(_ action: ShortcutAction, to item: NSMenuItem?) {
+        guard let item = item else { return }
+        let shortcut = appState.shortcut(for: action)
+        // Menu key equivalents take a single character; other keys (F5, arrows, …) are left off.
+        if shortcut.isEnabled && shortcut.label.count == 1 {
+            item.keyEquivalent = shortcut.label.lowercased()
+            item.keyEquivalentModifierMask = shortcut.modifierFlags
+        } else {
+            item.keyEquivalent = ""
+            item.keyEquivalentModifierMask = []
+        }
     }
     
     @objc func toggleAll() {
@@ -261,13 +312,17 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         if settingsWindow == nil {
             let contentView = SettingsView(appState: appState)
             let window = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 480, height: 580),
+                contentRect: NSRect(x: 0, y: 0, width: 572, height: 632),
                 styleMask: [.titled, .closable, .miniaturizable],
                 backing: .buffered, defer: false)
             window.center()
             window.title = "GhostType Settings"
             window.contentView = NSHostingView(rootView: contentView)
             window.isReleasedWhenClosed = false
+            // Stop recording a shortcut if Settings closes mid-recording
+            NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { [weak self] _ in
+                self?.appState.recordingShortcut = nil
+            }
             settingsWindow = window
         }
         NSApp.activate(ignoringOtherApps: true)
@@ -282,6 +337,18 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         appState.showMouseHighlight.toggle()
     }
     
+    @objc func toggleSpotlight() {
+        appState.isSpotlightActive.toggle()
+    }
+    
+    @objc func drawRectangleOnce() {
+        appState.armDrawing(.rectangle)
+    }
+    
+    @objc func drawArrowOnce() {
+        appState.armDrawing(.arrow)
+    }
+    
     @objc func toggleDrawingMode() {
         appState.isDrawingModeActive.toggle()
     }
@@ -291,7 +358,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
     
     @objc func clearDrawings() {
-        appState.drawings.removeAll()
+        appState.clearDrawings()
     }
     
     @objc func toggleDockIcon() {

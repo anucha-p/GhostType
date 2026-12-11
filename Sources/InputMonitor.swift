@@ -106,6 +106,9 @@ class InputMonitor {
     private func handleMouse(_ event: NSEvent) -> Bool {
         let mouseLoc = NSEvent.mouseLocation
         mouseWindowController.updatePosition(to: mouseLoc)
+        if appState.isSpotlightActive {
+            appState.cursor.location = mouseLoc
+        }
         
         let flags = event.modifierFlags.intersection([.deviceIndependentFlagsMask])
         let modMask: NSEvent.ModifierFlags = [.command, .control, .option, .shift]
@@ -121,9 +124,23 @@ class InputMonitor {
         case .leftMouseDown:
             appState.isMouseDown = true
             isTypingWord = false
+            // Clicking anywhere ends shortcut recording (clicking another shortcut button starts a new one).
+            if appState.recordingShortcut != nil {
+                appState.recordingShortcut = nil
+            }
             
             let color = (HighlightColorChoice(rawValue: appState.highlightColorIndex) ?? .yellow).color
-            if isDrawingMode && isHoldingCtrl {
+            if let armedType = appState.armedDrawingType {
+                // "Draw once" shortcut: this drag draws one shape, no modifiers needed
+                appState.currentDrawing = AppState.Drawing(
+                    type: armedType,
+                    startPoint: mouseLoc,
+                    endPoint: mouseLoc,
+                    color: color
+                )
+                isDrawingGesture = true
+                return true
+            } else if isDrawingMode && isHoldingCtrl {
                 appState.currentDrawing = AppState.Drawing(
                     type: appState.selectedDrawingType,
                     startPoint: mouseLoc,
@@ -142,8 +159,8 @@ class InputMonitor {
                 isDrawingGesture = true
                 return true
             } else {
-                if appState.isKeyCastingEnabled {
-                    appState.addKeys("🖱 Left Click")
+                if appState.isKeyCastingEnabled && appState.showClicksInOverlay {
+                    appState.addKeys("🖱 Left Click", collapsible: true)
                 }
                 showRipple(at: mouseLoc, isRight: false, clickCount: event.clickCount)
             }
@@ -159,6 +176,7 @@ class InputMonitor {
             appState.isMouseDown = false
             if isDrawingGesture {
                 isDrawingGesture = false
+                appState.armedDrawingType = nil // a "draw once" shortcut is used up
                 if var current = appState.currentDrawing {
                     current.endPoint = mouseLoc
                     // Ignore clicks without a real drag (they'd leave an invisible shape)
@@ -171,8 +189,8 @@ class InputMonitor {
                 return true
             }
         case .rightMouseDown:
-            if appState.isKeyCastingEnabled {
-                appState.addKeys("🖱 Right Click")
+            if appState.isKeyCastingEnabled && appState.showClicksInOverlay {
+                appState.addKeys("🖱 Right Click", collapsible: true)
             }
             showRipple(at: mouseLoc, isRight: true, clickCount: event.clickCount)
             isTypingWord = false
@@ -188,6 +206,62 @@ class InputMonitor {
         appState.addRipple(at: point,
                            color: isRight ? choice.contrastColor : choice.color,
                            isDouble: clickCount >= 2)
+    }
+    
+    /// Runs a global shortcut. Returns false to let the key through to the frontmost app.
+    private func perform(_ action: ShortcutAction) -> Bool {
+        let drawingsRelevant = appState.isDrawingModeActive || !appState.drawings.isEmpty
+        switch action {
+        case .toggleKeyCasting:
+            appState.isKeyCastingEnabled.toggle()
+        case .toggleMouseHighlight:
+            appState.showMouseHighlight.toggle()
+        case .toggleSpotlight:
+            appState.isSpotlightActive.toggle()
+        case .toggleDrawingMode:
+            appState.isDrawingModeActive.toggle()
+        case .pauseAll:
+            appState.toggleAllModes()
+        case .drawRectangleOnce:
+            appState.armDrawing(.rectangle)
+        case .drawArrowOnce:
+            appState.armDrawing(.arrow)
+        case .undoDrawing:
+            // Only taken while drawing mode is on or drawings are visible, so e.g. ⌃Z still
+            // reaches the terminal otherwise.
+            guard drawingsRelevant else { return false }
+            appState.undoLastDrawing()
+        case .clearDrawings:
+            guard drawingsRelevant else { return false }
+            appState.clearDrawings()
+        }
+        return true
+    }
+    
+    /// Handles a key press while Settings is recording a shortcut.
+    /// Esc cancels, ⌫/⌦ removes the shortcut; other keys need ⌃, ⌥ or ⌘ (F-keys may be bare).
+    private func recordShortcut(_ event: NSEvent, modifiers: NSEvent.ModifierFlags, for action: ShortcutAction) {
+        let keyCode = Int(event.keyCode)
+        
+        if modifiers.isEmpty && keyCode == 53 { // Esc
+            appState.recordingShortcut = nil
+            return
+        }
+        if modifiers.isEmpty && (keyCode == 51 || keyCode == 117) { // ⌫ / ⌦
+            appState.setShortcut(.disabled, for: action)
+            appState.recordingShortcut = nil
+            return
+        }
+        
+        let hasStrongModifier = !modifiers.intersection([.control, .option, .command]).isEmpty
+        guard hasStrongModifier || KeyShortcut.isFunctionKey(keyCode) else {
+            NSSound.beep() // a bare key would hijack normal typing; keep waiting
+            return
+        }
+        
+        let label = KeyShortcut.label(keyCode: keyCode, characters: event.charactersIgnoringModifiers)
+        appState.setShortcut(KeyShortcut(keyCode: keyCode, modifiers: modifiers, label: label), for: action)
+        appState.recordingShortcut = nil
     }
     
     private func getModifierString(flags: NSEvent.ModifierFlags) -> String {
@@ -219,6 +293,8 @@ class InputMonitor {
             currentModifiers = newFlags
             
             if !appState.isKeyCastingEnabled { return false }
+            // In "shortcuts only" mode, modifiers alone (e.g. ⇧ for capitals) aren't shown
+            if appState.showsShortcutsOnly { return false }
             
             if newMods.rawValue > oldMods.rawValue {
                 let modStr = getModifierString(flags: newMods)
@@ -239,27 +315,27 @@ class InputMonitor {
         
         guard event.type == .keyDown else { return false }
         
-        // --- Global toggles (default ⌃⌘ + P / K / M / /) ---
-        // Require an exact modifier match so e.g. ⌃⌘⇧K is left to other apps.
-        let pressedMods = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        let pressedMods = event.modifierFlags.intersection(KeyShortcut.relevantModifiers)
         
-        if pressedMods.rawValue == UInt(appState.toggleShortcutModifiers) {
-            if event.keyCode == appState.toggleDrawingShortcutKey {
-                appState.isDrawingModeActive.toggle()
-                return true
+        // --- Recording a new shortcut in Settings: capture this key press ---
+        if let action = appState.recordingShortcut {
+            recordShortcut(event, modifiers: pressedMods, for: action)
+            return true
+        }
+        
+        // --- Global shortcuts (configurable; exact modifier match) ---
+        for action in ShortcutAction.allCases {
+            if appState.shortcut(for: action).matches(keyCode: event.keyCode, modifiers: pressedMods) {
+                if perform(action) {
+                    return true
+                }
             }
-            if event.keyCode == appState.toggleKeycastingShortcutKey {
-                appState.isKeyCastingEnabled.toggle()
-                return true
-            }
-            if event.keyCode == appState.toggleMouseShortcutKey {
-                appState.showMouseHighlight.toggle()
-                return true
-            }
-            if event.keyCode == appState.toggleAllShortcutKey {
-                appState.toggleAllModes()
-                return true
-            }
+        }
+        
+        // --- Esc cancels a pending "draw once" ---
+        if appState.armedDrawingType != nil && pressedMods.isEmpty && event.keyCode == 53 {
+            appState.armedDrawingType = nil
+            return true
         }
         
         // --- Modal shortcuts when drawing mode is active ---
@@ -279,23 +355,6 @@ class InputMonitor {
             }
         }
 
-        // --- Special Case: Clear Drawings (Control + X) ---
-        // Only intercept while drawing mode is on or drawings are on screen, so ⌃X
-        // keeps working in other apps (terminal, nano, emacs, ...).
-        if pressedMods == .control && event.keyCode == 7 // 7 is 'X'
-            && (appState.isDrawingModeActive || !appState.drawings.isEmpty) {
-            appState.drawings.removeAll()
-            appState.currentDrawing = nil
-            return true
-        }
-        
-        // --- Undo Last Drawing (Control + Z), same rule as ⌃X ---
-        if pressedMods == .control && event.keyCode == 6 // 6 is 'Z'
-            && (appState.isDrawingModeActive || !appState.drawings.isEmpty) {
-            appState.undoLastDrawing()
-            return true
-        }
-        
         if !appState.isKeyCastingEnabled { return false }
         
         // Never display keys typed into password fields or other secure input.
@@ -309,7 +368,14 @@ class InputMonitor {
         let hasOpt = currentModifiers.contains(.option)
         let hasModifiers = hasCmd || hasCtrl || hasOpt || (currentModifiers.contains(.shift) && (hasCmd || hasCtrl || hasOpt))
         
+        // "Shortcuts only" mode: show only combinations with ⌘, ⌃ or ⌥
+        if appState.showsShortcutsOnly && !hasModifiers {
+            isTypingWord = false
+            return false
+        }
+        
         var charStr = ""
+        var isNamedKey = true // Return, arrows, etc.: never merged into a typed word
         
         switch event.keyCode {
         case 36: charStr = "⏎ Return"
@@ -326,6 +392,7 @@ class InputMonitor {
         case 116: charStr = "⇞ Page Up"
         case 121: charStr = "⇟ Page Down"
         default:
+            isNamedKey = false
             if let chars = event.charactersIgnoringModifiers {
                 charStr = hasModifiers ? chars.uppercased() : chars
                 
@@ -334,6 +401,7 @@ class InputMonitor {
                     if scalar >= 0xF704 && scalar <= 0xF72F {
                         let fNum = scalar - 0xF704 + 1
                         charStr = "F\(fNum)"
+                        isNamedKey = true
                     }
                 }
             }
@@ -346,19 +414,21 @@ class InputMonitor {
             let combo = mods + (charStr.isEmpty ? "" : " " + charStr)
             if !combo.isEmpty {
                 if let last = appState.keyHistories.last?.keys, last == getModifierString(flags: currentModifiers) {
-                    appState.replaceLast(combo)
+                    appState.replaceLast(combo, collapsible: true)
                 } else {
-                    appState.addKeys(combo)
+                    appState.addKeys(combo, collapsible: true)
                 }
             }
             isTypingWord = false
         } else {
             let now = Date()
-            if charStr.count == 1 && isTypingWord && now.timeIntervalSince(lastStrokeTime) < 1.0 && charStr != "␣ Space" {
+            let isTypedChar = !isNamedKey && charStr.count == 1
+            if isTypedChar && isTypingWord && now.timeIntervalSince(lastStrokeTime) < 1.0 {
                 appState.appendChar(charStr)
-            } else {
-                appState.addKeys(charStr)
-                isTypingWord = (charStr.count == 1)
+            } else if !charStr.isEmpty {
+                // Named keys (⏎, ←, F5, …) collapse into "×N" when repeated
+                appState.addKeys(charStr, collapsible: !isTypedChar)
+                isTypingWord = isTypedChar
             }
             lastStrokeTime = now
         }

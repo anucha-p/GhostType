@@ -5,6 +5,26 @@ import Combine
 struct KeyHistory: Identifiable, Equatable {
     let id = UUID()
     var keys: String
+    /// How many times this exact entry was repeated in a row (shown as "×N").
+    var count: Int = 1
+    /// Whether a repeat of the same keys collapses into this entry (shortcuts, named keys, clicks;
+    /// not plain typing, which is grouped into words instead).
+    var collapsible: Bool = false
+    
+    var displayText: String {
+        count > 1 ? "\(keys) ×\(count)" : keys
+    }
+}
+
+enum KeystrokeFilter: Int, CaseIterable {
+    case all, shortcutsOnly
+    
+    var title: String {
+        switch self {
+        case .all: return "All Keys"
+        case .shortcutsOnly: return "Shortcuts Only"
+        }
+    }
 }
 
 enum OverlayCorner: Int, CaseIterable {
@@ -93,6 +113,50 @@ class AppState: ObservableObject {
         didSet { UserDefaults.standard.set(showClickRipples, forKey: "showClickRipples") }
     }
     
+    // --- Keystroke display options ---
+    @Published var keystrokeFilter: Int = UserDefaults.standard.integer(forKey: "keystrokeFilter") {
+        didSet { UserDefaults.standard.set(keystrokeFilter, forKey: "keystrokeFilter") }
+    }
+    
+    var showsShortcutsOnly: Bool { keystrokeFilter == KeystrokeFilter.shortcutsOnly.rawValue }
+    
+    /// Seconds a key entry stays on screen after its last update.
+    @Published var keyDisplayDuration: Double = UserDefaults.standard.object(forKey: "keyDisplayDuration") == nil ? 2.5 : UserDefaults.standard.double(forKey: "keyDisplayDuration") {
+        didSet { UserDefaults.standard.set(keyDisplayDuration, forKey: "keyDisplayDuration") }
+    }
+    
+    /// Maximum number of key entries on screen at once.
+    @Published var maxKeyLines: Int = UserDefaults.standard.object(forKey: "maxKeyLines") == nil ? 4 : UserDefaults.standard.integer(forKey: "maxKeyLines") {
+        didSet { UserDefaults.standard.set(maxKeyLines, forKey: "maxKeyLines") }
+    }
+    
+    /// Show "🖱 Left Click" / "🖱 Right Click" entries in the keystroke overlay.
+    @Published var showClicksInOverlay: Bool = UserDefaults.standard.object(forKey: "showClicksInOverlay") == nil ? true : UserDefaults.standard.bool(forKey: "showClicksInOverlay") {
+        didSet { UserDefaults.standard.set(showClicksInOverlay, forKey: "showClicksInOverlay") }
+    }
+    
+    // --- Spotlight ---
+    /// Cursor position for the spotlight (only updated while the spotlight is on).
+    let cursor = CursorModel()
+    
+    @Published var isSpotlightActive: Bool = false {
+        didSet {
+            if isSpotlightActive {
+                cursor.location = NSEvent.mouseLocation
+            }
+        }
+    }
+    
+    /// Opacity of the dimmed area (0...1).
+    @Published var spotlightDim: Double = UserDefaults.standard.object(forKey: "spotlightDim") == nil ? 0.6 : UserDefaults.standard.double(forKey: "spotlightDim") {
+        didSet { UserDefaults.standard.set(spotlightDim, forKey: "spotlightDim") }
+    }
+    
+    /// Radius of the clear circle around the cursor, in points.
+    @Published var spotlightRadius: Double = UserDefaults.standard.object(forKey: "spotlightRadius") == nil ? 160 : UserDefaults.standard.double(forKey: "spotlightRadius") {
+        didSet { UserDefaults.standard.set(spotlightRadius, forKey: "spotlightRadius") }
+    }
+    
     @Published var isKeyCastingEnabled: Bool = UserDefaults.standard.object(forKey: "isKeyCastingEnabled") == nil ? true : UserDefaults.standard.bool(forKey: "isKeyCastingEnabled") {
         didSet { UserDefaults.standard.set(isKeyCastingEnabled, forKey: "isKeyCastingEnabled") }
     }
@@ -113,6 +177,18 @@ class AppState: ObservableObject {
     
     @Published var drawings: [Drawing] = []
     @Published var currentDrawing: Drawing?
+    
+    /// Set by a "draw once" shortcut: the next drag draws this shape, then it resets to nil.
+    @Published var armedDrawingType: DrawingType?
+    
+    func armDrawing(_ type: DrawingType) {
+        armedDrawingType = (armedDrawingType == type) ? nil : type
+    }
+    
+    func clearDrawings() {
+        drawings.removeAll()
+        currentDrawing = nil
+    }
     
     func undoLastDrawing() {
         if !drawings.isEmpty {
@@ -154,12 +230,47 @@ class AppState: ObservableObject {
         didSet { UserDefaults.standard.set(Int(arrowShortcutModifiers), forKey: "arrowShortcutModifiers") }
     }
     
-    // Global toggles: toggleShortcutModifiers + key. (⌃⌘D is avoided: it's macOS "Look Up".)
-    @Published var toggleDrawingShortcutKey: Int = 35 // 'P' (pen)
-    @Published var toggleKeycastingShortcutKey: Int = 40 // 'K'
-    @Published var toggleMouseShortcutKey: Int = 46 // 'M'
-    @Published var toggleAllShortcutKey: Int = 44 // '/'
-    @Published var toggleShortcutModifiers: UInt = UInt(NSEvent.ModifierFlags([.command, .control]).rawValue)
+    // Global shortcuts (see Shortcuts.swift). Only customized ones are stored; the rest use defaults.
+    @Published private(set) var customShortcuts: [String: KeyShortcut] = AppState.loadShortcuts() {
+        didSet {
+            if let data = try? JSONEncoder().encode(customShortcuts) {
+                UserDefaults.standard.set(data, forKey: "shortcuts")
+            }
+        }
+    }
+    
+    /// The action whose shortcut is being recorded in Settings (the next key press is captured).
+    @Published var recordingShortcut: ShortcutAction?
+    
+    private static func loadShortcuts() -> [String: KeyShortcut] {
+        guard let data = UserDefaults.standard.data(forKey: "shortcuts"),
+              let saved = try? JSONDecoder().decode([String: KeyShortcut].self, from: data) else {
+            return [:]
+        }
+        return saved
+    }
+    
+    func shortcut(for action: ShortcutAction) -> KeyShortcut {
+        customShortcuts[action.rawValue] ?? action.defaultShortcut
+    }
+    
+    /// Assigns a shortcut. Any other action using the same keys loses its shortcut.
+    func setShortcut(_ shortcut: KeyShortcut, for action: ShortcutAction) {
+        var updated = customShortcuts
+        if shortcut.isEnabled {
+            for other in ShortcutAction.allCases where other != action {
+                if self.shortcut(for: other).hasSameKeys(as: shortcut) {
+                    updated[other.rawValue] = KeyShortcut.disabled
+                }
+            }
+        }
+        updated[action.rawValue] = shortcut
+        customShortcuts = updated
+    }
+    
+    func resetShortcuts() {
+        customShortcuts = [:]
+    }
     
     @Published var isDrawingModeActive: Bool = false {
         didSet {
@@ -172,21 +283,28 @@ class AppState: ObservableObject {
     
     @Published var isMouseDown: Bool = false
     
-    private var lastActiveStates: (casting: Bool, mouse: Bool, drawing: Bool)?
+    private var lastActiveStates: (casting: Bool, mouse: Bool, drawing: Bool, spotlight: Bool)?
+    
+    var isAnyModeActive: Bool {
+        isKeyCastingEnabled || showMouseHighlight || isDrawingModeActive || isSpotlightActive
+    }
     
     func toggleAllModes() {
-        if isKeyCastingEnabled || showMouseHighlight || isDrawingModeActive {
+        if isAnyModeActive {
             // Save state and turn all off
-            lastActiveStates = (isKeyCastingEnabled, showMouseHighlight, isDrawingModeActive)
+            lastActiveStates = (isKeyCastingEnabled, showMouseHighlight, isDrawingModeActive, isSpotlightActive)
             isKeyCastingEnabled = false
             showMouseHighlight = false
             isDrawingModeActive = false
+            isSpotlightActive = false
+            armedDrawingType = nil
         } else {
             // Restore state
             if let last = lastActiveStates {
                 isKeyCastingEnabled = last.casting
                 showMouseHighlight = last.mouse
                 isDrawingModeActive = last.drawing
+                isSpotlightActive = last.spotlight
             } else {
                 // Default: Enable main features
                 isKeyCastingEnabled = true
@@ -195,7 +313,6 @@ class AppState: ObservableObject {
         }
     }
     
-    private let keyDisplayDuration: TimeInterval = 2.5
     private var removalWorkItems: [UUID: DispatchWorkItem] = [:]
     
     /// (Re)starts the expiry timer for an entry. Called on creation and on every
@@ -211,11 +328,19 @@ class AppState: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + keyDisplayDuration, execute: item)
     }
     
-    func addKeys(_ keys: String) {
+    /// Adds an entry. With `collapsible`, repeating the last entry's keys bumps its "×N" count instead.
+    func addKeys(_ keys: String, collapsible: Bool = false) {
         DispatchQueue.main.async {
-            let history = KeyHistory(keys: keys)
+            if collapsible, var last = self.keyHistories.last, last.collapsible, last.keys == keys {
+                last.count += 1
+                self.keyHistories[self.keyHistories.count - 1] = last
+                self.scheduleRemoval(for: last.id)
+                return
+            }
+            
+            let history = KeyHistory(keys: keys, collapsible: collapsible)
             self.keyHistories.append(history)
-            if self.keyHistories.count > 4 {
+            while self.keyHistories.count > max(1, self.maxKeyLines) {
                 let removed = self.keyHistories.removeFirst()
                 self.removalWorkItems.removeValue(forKey: removed.id)?.cancel()
             }
@@ -225,7 +350,7 @@ class AppState: ObservableObject {
     
     func appendChar(_ char: String) {
         DispatchQueue.main.async {
-            if var last = self.keyHistories.last {
+            if var last = self.keyHistories.last, !last.collapsible {
                 last.keys += char
                 self.keyHistories[self.keyHistories.count - 1] = last
                 self.scheduleRemoval(for: last.id)
@@ -235,14 +360,16 @@ class AppState: ObservableObject {
         }
     }
     
-    func replaceLast(_ text: String) {
+    func replaceLast(_ text: String, collapsible: Bool = false) {
         DispatchQueue.main.async {
             if var last = self.keyHistories.last {
                 last.keys = text
+                last.count = 1
+                last.collapsible = collapsible
                 self.keyHistories[self.keyHistories.count - 1] = last
                 self.scheduleRemoval(for: last.id)
             } else {
-                self.addKeys(text)
+                self.addKeys(text, collapsible: collapsible)
             }
         }
     }
