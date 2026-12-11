@@ -251,7 +251,8 @@ class InputMonitor {
         }
         
         // --- Modal shortcuts when drawing mode is active ---
-        if appState.isDrawingModeActive {
+        // Only bare keys, so ⌘1, ⌘⌥Esc (Force Quit) etc. still reach the system/apps.
+        if appState.isDrawingModeActive && pressedMods.isEmpty {
             if event.keyCode == 53 { // Esc
                 appState.isDrawingModeActive = false
                 return true
