@@ -13,8 +13,9 @@ The build script:
 1. Cleans the `build/` directory
 2. Creates the app bundle structure
 3. Copies `Info.plist.template` to `build/GhostType.app/Contents/Info.plist`
-4. Compiles all Swift files from `Sources/` directory using `swiftc` with `-parse-as-library`
-5. Creates a distributable ZIP file for GitHub releases
+4. Compiles all Swift files from `Sources/` with `swiftc -parse-as-library -O`, once per architecture in `ARCHS` (default `arm64 x86_64`), and merges them with `lipo` into a universal binary
+5. Code-signs the bundle with `SIGN_IDENTITY` (default `-`, ad-hoc)
+6. Creates a distributable ZIP file for GitHub releases with `ditto`
 
 The app requires macOS 12.0+ (`LSMinimumSystemVersion` in Info.plist).
 
@@ -29,20 +30,34 @@ GhostType is a native macOS menu bar app (LSUIElement=true) that uses global eve
 **AppState (Sources/AppState.swift)**
 - Central `ObservableObject` managing all app state
 - Uses `UserDefaults` to persist settings (auto-saves on `didSet`)
-- Manages: key history, overlay position, font size, colors, drawing shortcuts, drawings list
-- Key history auto-removes entries after 2.5 seconds (max 4 entries)
+- Manages: key history, overlay position, font size, colors, shortcuts, drawings list, spotlight state
+- Key history display options: `keystrokeFilter` (all / shortcuts only), `keyDisplayDuration`, `maxKeyLines`, `showClicksInOverlay`. Entries added with `collapsible: true` (shortcuts, named keys, clicks) merge into a `×N` count when repeated
+- Shortcuts: `customShortcuts` stores only user-changed bindings (JSON in UserDefaults key `shortcuts`); `shortcut(for:)` falls back to `ShortcutAction.defaultShortcut`. `setShortcut` removes the same keys from other actions
+- Key history auto-removes entries `keyDisplayDuration` seconds (default 2.5) after their last update (max `maxKeyLines`, default 4)
+- The keystroke overlay moves to the display under the cursor when `overlayFollowsCursor` is on (checked whenever `keyHistories` changes)
 
 **InputMonitor (Sources/InputMonitor.swift)**
 - Uses `CGEvent.tapCreate()` to capture global keyboard/mouse events
 - Callback function `eventTapCallback` bridges to Swift via `UnsafeMutableRawPointer`
 - Handles typing detection: groups rapid keystrokes (<1s apart) into single words
-- Drawing mode: checks if modifier keys match `rectShortcutModifiers` or `arrowShortcutModifiers`
-- Hardcoded shortcut: Cmd+Shift+X clears all drawings
+- Drawing: in drawing mode ⌃+drag draws the selected shape; at any time, modifiers matching `rectShortcutModifiers` (⌃⌘) or `arrowShortcutModifiers` (⌃⌥⌘) + drag draw a rectangle/arrow. Mouse events of a drawing gesture are suppressed so they don't reach the app underneath
+- Global shortcuts: every `ShortcutAction` is matched (exact modifiers) and run in `perform(_:)`; defaults ⌃⌘ + K (key casting), M (mouse highlight), L (spotlight), P (drawing mode), / (pause all), R / A (draw one rectangle / arrow), and ⌃Z / ⌃X (undo / clear)
+- Shortcut recording: while `AppState.recordingShortcut` is set (Settings → Shortcuts), the next key press is captured by the event tap and saved (Esc cancels, ⌫ removes; needs ⌃/⌥/⌘ unless it's an F-key). A mouse click or closing Settings cancels recording
+- "Draw once": `armedDrawingType` makes the next left-drag draw that shape without modifiers, then resets; Esc cancels
+- Spotlight: while `isSpotlightActive`, mouse events update `AppState.cursor` (a separate `CursorModel`, so moves only redraw the spotlight)
+- Re-enables the event tap if macOS disables it (`tapDisabledByTimeout` / `tapDisabledByUserInput`)
+- Undo / clear drawings shortcuts (default ⌃Z / ⌃X) are only intercepted while drawing mode is on or drawings are visible
+- Left/right clicks add a `ClickRipple` to `AppState.clickRipples` (shown only while the mouse highlight and `showClickRipples` are on); ripples are rendered by `DrawingView` on every display
+- Keystrokes are not displayed while secure input (password fields) is active
 
-**Window Controllers (three overlay windows)**
+**Shortcuts (Sources/Shortcuts.swift)**
+- `KeyShortcut` (key code + exact ⌃⌥⇧⌘ modifiers + display label) and `ShortcutAction` (every configurable action with its title and default)
+
+**Window Controllers (four overlay windows)**
 1. `KeystrokeWindowController` (OverlayWindow.swift) - Displays key history in corner
 2. `MouseWindowController` (MouseWindow.swift) - Circular highlight around cursor
-3. `DrawingWindowController` (DrawingWindow.swift) - Full-screen overlay for rectangles/arrows
+3. `DrawingWindowController` (DrawingWindow.swift) - Full-screen overlay per display for rectangles/arrows, click ripples and hints
+4. `SpotlightWindowController` (SpotlightWindow.swift) - Full-screen dimming per display, one level below `.screenSaver` so the other overlays stay on top
 
 All windows:
 - Use `.screenSaver` level to stay on top
@@ -52,12 +67,12 @@ All windows:
 
 **App Entry (GhostTypeApp.swift)**
 - `GhostTypeApp` struct with `@NSApplicationDelegateAdaptor`
-- `AppDelegate` manages window controllers, input monitor, and status bar menu
+- `AppDelegate` manages window controllers, input monitor, and status bar menu (built once; item states refreshed in `menuNeedsUpdate`)
 - Checks and prompts for Accessibility permissions on launch using `AXIsProcessTrustedWithOptions`
 
 **Settings (SettingsView.swift)**
 - SwiftUI form with sections for keystroke, drawing shortcuts, and app behavior
-- `ShortcutConfigView` provides UI for customizing modifier keys (⌘⌥⌃⇧) + key code
+- Tabs: General (keystroke display options), Mouse (highlight, ripples, spotlight), Drawing, Shortcuts (`ShortcutRecorderButton` per action, Restore Defaults)
 
 ### Data Flow
 

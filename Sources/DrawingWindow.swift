@@ -10,6 +10,9 @@ class DrawingOverlayWindow: NSWindow {
         self.ignoresMouseEvents = true
         self.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
         self.hasShadow = false
+        // These windows are closed and replaced when displays change; ARC owns them,
+        // so AppKit must not also release them on close.
+        self.isReleasedWhenClosed = false
     }
     
     override var canBecomeKey: Bool { return false }
@@ -59,6 +62,10 @@ struct DrawingView: View {
                 renderDrawing(current)
             }
             
+            ForEach(appState.clickRipples) { ripple in
+                RippleView(ripple: ripple, center: screenToWindow(ripple.point))
+            }
+            
             // --- Hint Overlay (Only on main screen or all? Let's do all for visibility) ---
             if appState.isDrawingModeActive && isMainScreen {
                 let corner = (OverlayCorner(rawValue: appState.overlayCorner) ?? .bottomRight).opposite
@@ -82,7 +89,8 @@ struct DrawingView: View {
                                 MiniHintItem(label: "1", desc: "Rect", isActive: appState.selectedDrawingType == .rectangle)
                                 MiniHintItem(label: "2", desc: "Arrow", isActive: appState.selectedDrawingType == .arrow)
                                 MiniHintItem(label: "⌃", desc: "Draw", isActive: appState.isMouseDown)
-                                MiniHintItem(label: "⌃X", desc: "Clear", isActive: false)
+                                MiniHintItem(label: appState.shortcut(for: .undoDrawing).display, desc: "Undo", isActive: false)
+                                MiniHintItem(label: appState.shortcut(for: .clearDrawings).display, desc: "Clear", isActive: false)
                                 MiniHintItem(label: "Esc", desc: "Exit", isActive: false)
                             }
                         }
@@ -99,9 +107,30 @@ struct DrawingView: View {
                 .padding(30)
                 .transition(.opacity.combined(with: .scale))
             }
+            
+            // --- "Draw once" hint (after ⌃⌘R / ⌃⌘A) ---
+            if let armed = appState.armedDrawingType {
+                VStack {
+                    HStack(spacing: 8) {
+                        Image(systemName: armed == .rectangle ? "rectangle" : "arrow.up.right")
+                        Text("Drag to draw \(armed == .rectangle ? "a rectangle" : "an arrow") · Esc to cancel")
+                            .fontWeight(.semibold)
+                    }
+                    .font(.system(size: 14))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .background(VisualEffectView(material: .hudWindow, blendingMode: .withinWindow).cornerRadius(10))
+                    .shadow(radius: 10)
+                    Spacer()
+                }
+                .padding(.top, 40)
+                .transition(.opacity)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .animation(.spring(), value: appState.isDrawingModeActive)
+        .animation(.easeInOut(duration: 0.15), value: appState.armedDrawingType)
     }
 
     @ViewBuilder
@@ -136,6 +165,35 @@ struct DrawingView: View {
             x: point.x - screenFrame.minX,
             y: screenFrame.maxY - point.y
         )
+    }
+}
+
+/// An expanding, fading ring shown where the user clicked. Double-clicks get a second inner ring.
+struct RippleView: View {
+    let ripple: AppState.ClickRipple
+    let center: CGPoint
+    @State private var expanded = false
+    
+    var body: some View {
+        ZStack {
+            Circle()
+                .stroke(ripple.color, lineWidth: 4)
+            if ripple.isDouble {
+                Circle()
+                    .stroke(ripple.color, lineWidth: 3)
+                    .scaleEffect(0.6)
+            }
+        }
+        .frame(width: 70, height: 70)
+        .scaleEffect(expanded ? 1.5 : 0.2)
+        .opacity(expanded ? 0 : 0.9)
+        .shadow(color: ripple.color.opacity(0.5), radius: 3)
+        .position(center)
+        .onAppear {
+            withAnimation(.easeOut(duration: AppState.rippleDuration)) {
+                expanded = true
+            }
+        }
     }
 }
 
