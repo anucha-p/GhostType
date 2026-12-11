@@ -15,6 +15,7 @@ Inspired by tools like KeyCastr and Mouseposé, GhostType is built natively with
 - **Spotlight:** Dim the whole screen except a circle around the cursor (adjustable dimming and size).
 - **Screen Drawing:** Draw rectangles and arrows over anything on screen, undo the last one, or clear them all. Draw a single shape any time with ⌃⌘R / ⌃⌘A, without entering drawing mode.
 - **Custom Shortcuts:** Change every global shortcut in Settings → Shortcuts.
+- **Update Notifications:** GhostType checks GitHub Releases once a day and lets you know when a new version is out (Settings → About, or **Check for Updates…** in the menu). Nothing is downloaded or installed automatically.
 - **Native macOS Performance:** Written purely in Swift, utilizing native macOS APIs for a fast, resource-efficient experience.
 - **Customizable Appearance:** Tweak the display settings to match your personal style or presentation needs.
 
@@ -78,10 +79,14 @@ The build produces a universal binary (Apple Silicon + Intel), ad-hoc signed by 
 - `ARCHS=arm64 ./build.sh` builds for one architecture only (faster).
 - `SIGN_IDENTITY="Apple Development: Your Name (TEAMID)" ./build.sh` signs with your certificate. With ad-hoc signing macOS treats every rebuild as a new app, so you have to grant Accessibility permission again after each build; a stable certificate avoids that. List your identities with `security find-identity -v -p codesigning`.
 
+### Publishing a release
+
+The update check compares the latest GitHub release tag (e.g. `v1.2.0`) with `CFBundleShortVersionString` in `Info.plist.template`. Before tagging a release, bump that version (and `CFBundleVersion`) to match the tag, otherwise users are told to update to the version they already have. Attach the `GhostType.zip` from `build/` to the release.
+
 ## 🤝 Contributing
 
 Contributions, issues, and feature requests are welcome! Feel free to check the [issues page](https://github.com/anucha-p/GhostType/issues).
 
 ## 📄 License
 
-This project is licensed under the **MIT Non-Commercial License** - see the [LICENSE](LICENSE) file for details. This means you are free to use, modify, and distribute the source code for personal or educational purposes, but **commercial use is strictly prohibited**.
+GhostType is released under the [MIT License](LICENSE). You're free to use, copy, modify, merge, publish, distribute, sublicense and sell it, for personal or commercial purposes, as long as the copyright and license notice are included. The software is provided "as is", without warranty of any kind.

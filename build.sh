@@ -32,6 +32,11 @@ else
     echo "⚠️ Warning: AppIcon.icns not found in root directory! You will have a generic icon."
 fi
 
+# Menu bar icon (template image; regenerate both with `swift generate_icon.swift`)
+for f in MenuBarIcon.png MenuBarIcon@2x.png; do
+    [ -f "$f" ] && cp "$f" "$APP_BUNDLE/Contents/Resources/$f"
+done
+
 echo "🔨 Compiling Swift code from Sources directory ($ARCHS)..."
 SLICES=()
 for ARCH in $ARCHS; do

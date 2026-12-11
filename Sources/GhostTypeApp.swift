@@ -15,6 +15,7 @@ struct GhostTypeApp: App {
 
 class AppDelegate: NSObject, NSApplicationDelegate {
     var appState = AppState()
+    let updateChecker = UpdateChecker()
     var keystrokeWindowController: KeystrokeWindowController!
     var mouseWindowController: MouseWindowController!
     var drawingWindowController: DrawingWindowController!
@@ -23,7 +24,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     var statusItem: NSStatusItem!
     
     // --- Settings Window ---
-    var settingsWindow: NSWindow?
+    var settingsWindowController: SettingsWindowController?
     
     var permissionTimer: Timer?
     var permissionWindow: NSWindow?
@@ -31,6 +32,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
         checkAccessibility()
+        updateChecker.start() // independent of Accessibility access
     }
     
     func checkAccessibility() {
@@ -148,10 +150,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         guard let statusItem = statusItem else { return }
         
         if let btn = statusItem.button {
-            if let image = NSImage(named: "AppIcon") {
-                let size = NSSize(width: 18, height: 18)
-                image.size = size
-                image.isTemplate = false // AppIcon is likely color, don't use template
+            if let image = NSImage(named: "MenuBarIcon") {
+                // Monochrome template: macOS tints it for light/dark menu bars and highlight
+                image.size = NSSize(width: 18, height: 18)
+                image.isTemplate = true
                 btn.image = image
             } else if let image = NSImage(systemSymbolName: "paintbrush.fill", accessibilityDescription: "GhostType") {
                 image.isTemplate = true
@@ -173,6 +175,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         
         // --- Settings & Master Toggle ---
         menu.addItem(item("Settings...", #selector(showSettings), key: ","))
+        menu.addItem(item("Check for Updates…", #selector(checkForUpdates)))
         
         let pauseAll = item("Pause All Modes", #selector(toggleAll), key: "/", mods: [.command, .control])
         menu.addItem(pauseAll)
@@ -309,24 +312,21 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
     
     @objc func showSettings() {
-        if settingsWindow == nil {
-            let contentView = SettingsView(appState: appState)
-            let window = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 572, height: 632),
-                styleMask: [.titled, .closable, .miniaturizable],
-                backing: .buffered, defer: false)
-            window.center()
-            window.title = "GhostType Settings"
-            window.contentView = NSHostingView(rootView: contentView)
-            window.isReleasedWhenClosed = false
+        if settingsWindowController == nil {
+            let controller = SettingsWindowController(appState: appState, updateChecker: updateChecker)
             // Stop recording a shortcut if Settings closes mid-recording
-            NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { [weak self] _ in
+            NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: controller.window, queue: .main) { [weak self] _ in
                 self?.appState.recordingShortcut = nil
             }
-            settingsWindow = window
+            settingsWindowController = controller
         }
         NSApp.activate(ignoringOtherApps: true)
-        settingsWindow?.makeKeyAndOrderFront(nil)
+        settingsWindowController?.showWindow(nil)
+        settingsWindowController?.window?.makeKeyAndOrderFront(nil)
+    }
+    
+    @objc func checkForUpdates() {
+        updateChecker.check(userInitiated: true)
     }
     
     @objc func toggleKeyCasting() {

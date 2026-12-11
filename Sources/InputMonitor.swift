@@ -104,7 +104,7 @@ class InputMonitor {
     
     /// Returns true when the event should be suppressed (it belongs to a drawing gesture).
     private func handleMouse(_ event: NSEvent) -> Bool {
-        let mouseLoc = NSEvent.mouseLocation
+        let mouseLoc = Self.screenLocation(of: event)
         mouseWindowController.updatePosition(to: mouseLoc)
         if appState.isSpotlightActive {
             appState.cursor.location = mouseLoc
@@ -119,7 +119,7 @@ class InputMonitor {
         
         let isDrawingMode = appState.isDrawingModeActive
         let isHoldingCtrl = flags.contains(.control)
-        
+
         switch event.type {
         case .leftMouseDown:
             appState.isMouseDown = true
@@ -198,6 +198,18 @@ class InputMonitor {
             break
         }
         return false
+    }
+    
+    /// The event's position in Cocoa screen coordinates (bottom-left origin).
+    /// `NSEvent.mouseLocation` can't be used here: while a drawing gesture swallows the
+    /// mouse-down, it stays frozen at the press point for the whole drag.
+    private static func screenLocation(of event: NSEvent) -> CGPoint {
+        guard let cgPoint = event.cgEvent?.location,
+              let primary = NSScreen.screens.first else {
+            return NSEvent.mouseLocation
+        }
+        // CG coordinates are top-left based, relative to the primary display.
+        return CGPoint(x: cgPoint.x, y: primary.frame.maxY - cgPoint.y)
     }
     
     private func showRipple(at point: CGPoint, isRight: Bool, clickCount: Int) {

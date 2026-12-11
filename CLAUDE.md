@@ -19,6 +19,8 @@ The build script:
 
 The app requires macOS 12.0+ (`LSMinimumSystemVersion` in Info.plist).
 
+**Icons**: `swift generate_icon.swift` redraws the icons with CoreGraphics and writes `icon.png`, `MyIcon.iconset/`, `AppIcon.icns` (app icon) and `MenuBarIcon.png` / `@2x` (monochrome template image for the status item). `build.sh` copies `AppIcon.icns` and the menu bar PNGs into `Contents/Resources`.
+
 **Note**: The build system uses `swiftc` directly, not Swift Package Manager. When adding new files, update `build.sh` to include them in compilation.
 
 ## Architecture Overview
@@ -53,6 +55,13 @@ GhostType is a native macOS menu bar app (LSUIElement=true) that uses global eve
 **Shortcuts (Sources/Shortcuts.swift)**
 - `KeyShortcut` (key code + exact ⌃⌥⇧⌘ modifiers + display label) and `ShortcutAction` (every configurable action with its title and default)
 
+**UpdateChecker (Sources/UpdateChecker.swift)**
+- Fetches `api.github.com/repos/anucha-p/GhostType/releases/latest` and compares `tag_name` with `CFBundleShortVersionString` (`isVersion(_:newerThan:)`, numeric, missing parts = 0, leading `v` ignored)
+- Automatic check (`autoCheckUpdates`, default on) runs 5 s after launch and is re-evaluated hourly; it only hits GitHub if 24 h passed since `lastUpdateCheck`
+- Alert offers Download (opens the release page), Later, or Skip This Version (`skippedUpdateVersion`; ignored by manual checks). Manual checks also report "up to date" and errors
+- Owned by `AppDelegate`; used by the menu's **Check for Updates…** and the Settings → About tab
+- Releases must bump `CFBundleShortVersionString` in `Info.plist.template` to match the tag
+
 **Window Controllers (four overlay windows)**
 1. `KeystrokeWindowController` (OverlayWindow.swift) - Displays key history in corner
 2. `MouseWindowController` (MouseWindow.swift) - Circular highlight around cursor
@@ -71,8 +80,10 @@ All windows:
 - Checks and prompts for Accessibility permissions on launch using `AXIsProcessTrustedWithOptions`
 
 **Settings (SettingsView.swift)**
-- SwiftUI form with sections for keystroke, drawing shortcuts, and app behavior
-- Tabs: General (keystroke display options), Mouse (highlight, ripples, spotlight), Drawing, Shortcuts (`ShortcutRecorderButton` per action, Restore Defaults)
+- `SettingsWindowController`: an `NSTabViewController` with `.toolbar` tab style (icon + label tabs, window titled after the tab); each tab is an `NSHostingController` with a fixed `preferredContentSize` height, and the window resizes to it on tab switch. If you add rows to a tab, raise its height in `SettingsWindowController.init`
+- Each tab is a SwiftUI `Form` with `.formStyle(.grouped)` on macOS 13+ (plain form on macOS 12) via `.settingsForm()`
+- Reusable rows: `ModeToggle` (switch + live shortcut badge), `ValueSlider` (label · slider without ticks · value), `ShortcutBadge`, `ShortcutRecorderButton`
+- Tabs: General (keystroke display, appearance with a live `KeystrokePreview`, position, app/pause all), Mouse (spotlight, cursor highlight, click ripples), Drawing (drawing mode + shape, fixed modifier-drag gestures, undo/clear), Shortcuts (recorders grouped into Modes / Drawing, Restore Defaults), About (icon, version, update status, Check Now, auto-check toggle, GitHub links)
 
 ### Data Flow
 
