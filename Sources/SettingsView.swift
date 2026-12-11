@@ -23,7 +23,7 @@ final class SettingsWindowController: NSWindowController {
 
     static let width: CGFloat = 520
 
-    init(appState: AppState) {
+    init(appState: AppState, updateChecker: UpdateChecker) {
         let tabs = TabController()
         tabs.tabStyle = .toolbar
 
@@ -40,6 +40,7 @@ final class SettingsWindowController: NSWindowController {
         add("Mouse", "cursorarrow.rays", height: 476, MouseSettingsView(appState: appState))
         add("Drawing", "pencil.tip.crop.circle", height: 460, DrawingSettingsView(appState: appState))
         add("Shortcuts", "command", height: 662, ShortcutsSettingsView(appState: appState))
+        add("About", "info.circle", height: 362, AboutSettingsView(updateChecker: updateChecker))
 
         let window = NSWindow(contentViewController: tabs)
         window.styleMask = [.titled, .closable, .miniaturizable]
@@ -224,6 +225,72 @@ struct GeneralSettingsView: View {
                         appState.toggleAllModes()
                     }
                 }
+            }
+        }
+        .settingsForm()
+    }
+}
+
+/// App identity plus update checks (GitHub Releases).
+struct AboutSettingsView: View {
+    @ObservedObject var updateChecker: UpdateChecker
+
+    private var statusText: String {
+        if updateChecker.isChecking { return "Checking…" }
+        if let version = updateChecker.availableVersion { return "Version \(version) is available" }
+        guard let last = updateChecker.lastChecked else { return "Not checked yet" }
+        if Date().timeIntervalSince(last) < 60 { return "Up to date · checked just now" }
+        let formatter = RelativeDateTimeFormatter()
+        formatter.unitsStyle = .full
+        return "Up to date · checked \(formatter.localizedString(for: last, relativeTo: Date()))"
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                HStack(spacing: 14) {
+                    Image(nsImage: NSApp.applicationIconImage)
+                        .resizable()
+                        .frame(width: 64, height: 64)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("GhostType").font(.title2.weight(.semibold))
+                        Text("Version \(UpdateChecker.currentVersion)").foregroundColor(.secondary)
+                        Link("github.com/\(UpdateChecker.repository)",
+                             destination: URL(string: "https://github.com/\(UpdateChecker.repository)")!)
+                            .font(.caption)
+                    }
+                    Spacer()
+                }
+                .padding(.vertical, 4)
+            }
+
+            Section {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Software update")
+                        Text(statusText)
+                            .font(.caption)
+                            .foregroundColor(updateChecker.availableVersion == nil ? .secondary : .accentColor)
+                    }
+                    Spacer()
+                    Button("Check Now") { updateChecker.check(userInitiated: true) }
+                        .disabled(updateChecker.isChecking)
+                }
+
+                Toggle("Check for updates automatically", isOn: $updateChecker.automaticallyChecks)
+
+                HStack {
+                    Text("All releases and release notes")
+                    Spacer()
+                    Link("Open on GitHub", destination: UpdateChecker.releasesPage)
+                }
+            } header: {
+                Text("Updates")
+            } footer: {
+                Text("GhostType checks GitHub for a new release once a day. Nothing is downloaded or installed automatically.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .settingsForm()

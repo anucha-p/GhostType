@@ -15,6 +15,7 @@ struct GhostTypeApp: App {
 
 class AppDelegate: NSObject, NSApplicationDelegate {
     var appState = AppState()
+    let updateChecker = UpdateChecker()
     var keystrokeWindowController: KeystrokeWindowController!
     var mouseWindowController: MouseWindowController!
     var drawingWindowController: DrawingWindowController!
@@ -31,6 +32,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
         checkAccessibility()
+        updateChecker.start() // independent of Accessibility access
     }
     
     func checkAccessibility() {
@@ -173,6 +175,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         
         // --- Settings & Master Toggle ---
         menu.addItem(item("Settings...", #selector(showSettings), key: ","))
+        menu.addItem(item("Check for Updates…", #selector(checkForUpdates)))
         
         let pauseAll = item("Pause All Modes", #selector(toggleAll), key: "/", mods: [.command, .control])
         menu.addItem(pauseAll)
@@ -310,7 +313,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     
     @objc func showSettings() {
         if settingsWindowController == nil {
-            let controller = SettingsWindowController(appState: appState)
+            let controller = SettingsWindowController(appState: appState, updateChecker: updateChecker)
             // Stop recording a shortcut if Settings closes mid-recording
             NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: controller.window, queue: .main) { [weak self] _ in
                 self?.appState.recordingShortcut = nil
@@ -320,6 +323,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activate(ignoringOtherApps: true)
         settingsWindowController?.showWindow(nil)
         settingsWindowController?.window?.makeKeyAndOrderFront(nil)
+    }
+    
+    @objc func checkForUpdates() {
+        updateChecker.check(userInitiated: true)
     }
     
     @objc func toggleKeyCasting() {
