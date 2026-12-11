@@ -148,10 +148,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         guard let statusItem = statusItem else { return }
         
         if let btn = statusItem.button {
-            if let image = NSImage(named: "AppIcon") {
-                let size = NSSize(width: 18, height: 18)
-                image.size = size
-                image.isTemplate = false // AppIcon is likely color, don't use template
+            if let image = NSImage(named: "MenuBarIcon") {
+                // Monochrome template: macOS tints it for light/dark menu bars and highlight
+                image.size = NSSize(width: 18, height: 18)
+                image.isTemplate = true
                 btn.image = image
             } else if let image = NSImage(systemSymbolName: "paintbrush.fill", accessibilityDescription: "GhostType") {
                 image.isTemplate = true

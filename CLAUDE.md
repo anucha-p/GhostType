@@ -19,6 +19,8 @@ The build script:
 
 The app requires macOS 12.0+ (`LSMinimumSystemVersion` in Info.plist).
 
+**Icons**: `swift generate_icon.swift` redraws the icons with CoreGraphics and writes `icon.png`, `MyIcon.iconset/`, `AppIcon.icns` (app icon) and `MenuBarIcon.png` / `@2x` (monochrome template image for the status item). `build.sh` copies `AppIcon.icns` and the menu bar PNGs into `Contents/Resources`.
+
 **Note**: The build system uses `swiftc` directly, not Swift Package Manager. When adding new files, update `build.sh` to include them in compilation.
 
 ## Architecture Overview
