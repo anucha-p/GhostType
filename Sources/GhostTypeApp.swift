@@ -23,7 +23,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     var statusItem: NSStatusItem!
     
     // --- Settings Window ---
-    var settingsWindow: NSWindow?
+    var settingsWindowController: SettingsWindowController?
     
     var permissionTimer: Timer?
     var permissionWindow: NSWindow?
@@ -309,24 +309,17 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
     
     @objc func showSettings() {
-        if settingsWindow == nil {
-            let contentView = SettingsView(appState: appState)
-            let window = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 572, height: 632),
-                styleMask: [.titled, .closable, .miniaturizable],
-                backing: .buffered, defer: false)
-            window.center()
-            window.title = "GhostType Settings"
-            window.contentView = NSHostingView(rootView: contentView)
-            window.isReleasedWhenClosed = false
+        if settingsWindowController == nil {
+            let controller = SettingsWindowController(appState: appState)
             // Stop recording a shortcut if Settings closes mid-recording
-            NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { [weak self] _ in
+            NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: controller.window, queue: .main) { [weak self] _ in
                 self?.appState.recordingShortcut = nil
             }
-            settingsWindow = window
+            settingsWindowController = controller
         }
         NSApp.activate(ignoringOtherApps: true)
-        settingsWindow?.makeKeyAndOrderFront(nil)
+        settingsWindowController?.showWindow(nil)
+        settingsWindowController?.window?.makeKeyAndOrderFront(nil)
     }
     
     @objc func toggleKeyCasting() {

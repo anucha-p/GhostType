@@ -73,8 +73,10 @@ All windows:
 - Checks and prompts for Accessibility permissions on launch using `AXIsProcessTrustedWithOptions`
 
 **Settings (SettingsView.swift)**
-- SwiftUI form with sections for keystroke, drawing shortcuts, and app behavior
-- Tabs: General (keystroke display options), Mouse (highlight, ripples, spotlight), Drawing, Shortcuts (`ShortcutRecorderButton` per action, Restore Defaults)
+- `SettingsWindowController`: an `NSTabViewController` with `.toolbar` tab style (icon + label tabs, window titled after the tab); each tab is an `NSHostingController` with a fixed `preferredContentSize` height, and the window resizes to it on tab switch. If you add rows to a tab, raise its height in `SettingsWindowController.init`
+- Each tab is a SwiftUI `Form` with `.formStyle(.grouped)` on macOS 13+ (plain form on macOS 12) via `.settingsForm()`
+- Reusable rows: `ModeToggle` (switch + live shortcut badge), `ValueSlider` (label · slider without ticks · value), `ShortcutBadge`, `ShortcutRecorderButton`
+- Tabs: General (keystroke display, appearance with a live `KeystrokePreview`, position, app/pause all), Mouse (spotlight, cursor highlight, click ripples), Drawing (drawing mode + shape, fixed modifier-drag gestures, undo/clear), Shortcuts (recorders grouped into Modes / Drawing, Restore Defaults)
 
 ### Data Flow
 
