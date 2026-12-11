@@ -19,6 +19,52 @@ Inspired by tools like KeyCastr and Mouseposé, GhostType is built natively with
 - **Native macOS Performance:** Written purely in Swift, utilizing native macOS APIs for a fast, resource-efficient experience.
 - **Customizable Appearance:** Tweak the display settings to match your personal style or presentation needs.
 
+## 📸 Screenshots
+
+<table>
+  <tr>
+    <td align="center">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/settings-general-dark.png">
+        <img src="docs/screenshots/settings-general-light.png" alt="General settings: keystroke display, appearance with a live preview, position" width="400">
+      </picture>
+      <br><sub><b>General</b>: keystroke display, live preview, position</sub>
+    </td>
+    <td align="center">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/settings-mouse-dark.png">
+        <img src="docs/screenshots/settings-mouse-light.png" alt="Mouse settings: spotlight, cursor highlight, click ripples" width="400">
+      </picture>
+      <br><sub><b>Mouse</b>: spotlight, cursor highlight, click ripples</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/settings-drawing-dark.png">
+        <img src="docs/screenshots/settings-drawing-light.png" alt="Drawing settings: drawing mode, shape, draw-any-time gestures" width="400">
+      </picture>
+      <br><sub><b>Drawing</b>: drawing mode, shapes, quick-draw gestures</sub>
+    </td>
+    <td align="center">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/settings-shortcuts-dark.png">
+        <img src="docs/screenshots/settings-shortcuts-light.png" alt="Shortcuts settings: every global shortcut can be re-recorded" width="400">
+      </picture>
+      <br><sub><b>Shortcuts</b>: re-record any global shortcut</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" colspan="2">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/settings-about-dark.png">
+        <img src="docs/screenshots/settings-about-light.png" alt="About: version and update checks" width="400">
+      </picture>
+      <br><sub><b>About</b>: version and update notifications</sub>
+    </td>
+  </tr>
+</table>
+
 ## 📦 Installation
 
 To install GhostType, simply download the pre-built binary:
