@@ -89,4 +89,8 @@ Contributions, issues, and feature requests are welcome! Feel free to check the 
 
 ## 📄 License
 
-This project is licensed under the **MIT Non-Commercial License** - see the [LICENSE](LICENSE) file for details. This means you are free to use, modify, and distribute the source code for personal or educational purposes, but **commercial use is strictly prohibited**.
+This project is licensed under the **MIT Non-Commercial License** (a custom license, not the standard MIT license). See the [LICENSE](LICENSE) file for the full terms. In short:
+
+- ✅ You may use, copy, modify, merge, publish, distribute and sublicense GhostType free of charge, as long as the copyright and license notice are kept.
+- ❌ You may not use GhostType or its derivatives for **commercial purposes**. This includes incorporating it into a commercial product, offering it through a commercial hosting service, **using it within a for-profit organization**, or using it for any direct or indirect financial gain.
+- The software is provided "as is", without warranty of any kind.
